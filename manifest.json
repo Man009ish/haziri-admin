@@ -1,0 +1,25 @@
+{
+  "name": "AgriHaziri Admin - दंतेवाड़ा",
+  "short_name": "Haziri Admin",
+  "description": "कार्यालय सहायक कृषि अभियंता, दंतेवाड़ा - Admin PWA Portal",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0d5c50",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
