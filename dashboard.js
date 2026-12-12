@@ -72,14 +72,14 @@ function filterTodayView(filterType) {
   renderTodayAttendance(globalData.todayLogs || [], globalData.employees || []);
 }
 
-// 1. आज की लाइव हाज़िरी + अनुपस्थित सूची
+// 1. आज की लाइल हाज़िरी + अनुपस्थित सूची
 function renderTodayAttendance(logs, employees) {
   const activeEmps = employees.filter(e => String(e.Status).trim() === "Active");
   const total = activeEmps.length;
   const presentLogs = logs.filter(l => l.Status === "Present" || l.Status === "Tour");
   const lateLogs = logs.filter(l => l.Status === "Late" || l.Status === "Half-Day");
   const punchedIds = new Set(logs.map(l => String(l.EmpID).trim()));
-  const absentEmps = activeEmps.filter(e => !punchedIds.has(String(e.EmpID).trim()));
+  const absentEmps = activeEmps.filter(e => !punchedIds.has(String(e.EmpID).trim())));
 
   document.getElementById("statTotal").innerText = total;
   document.getElementById("statPresent").innerText = presentLogs.length;
@@ -118,7 +118,7 @@ function renderTodayAttendance(logs, employees) {
 
   tbody.innerHTML = filteredLogs.map(l => {
     const mapBtns = buildMapButtons(l.Remarks, l.Name, l.LocationName);
-    return `
+    return ` 
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs">${l.EmpID}</td>
       <td class="p-3 font-semibold">${l.Name}</td>
@@ -137,7 +137,8 @@ function renderTodayAttendance(logs, employees) {
         <span class="px-2 py-1 rounded text-xs font-bold ${getStatusBadge(l.Status)}">${l.Status}</span>
       </td>
     </tr>
-  `}).join("");
+  `;
+  }).join("");
 }
 
 function renderAbsentTable(absentEmps) {
@@ -170,7 +171,7 @@ function renderAbsentTable(absentEmps) {
       ? `<a href="https://wa.me/${waPhone}?text=${waMsg}" target="_blank" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded text-xs font-semibold">WhatsApp अलर्ट</a>`
       : `<span class="text-xs text-gray-400">No Mobile</span>`;
 
-    return `
+    return ` 
       <tr class="border-b hover:bg-red-50/40">
         <td class="p-3 font-mono text-xs">${emp.EmpID}</td>
         <td class="p-3 font-semibold">${emp.Name}</td>
@@ -230,7 +231,7 @@ function renderRequestsTable(reqs) {
     return;
   }
 
-  tbody.innerHTML = [...reqs].reverse().map(r => `
+  tbody.innerHTML = [...reqs].reverse().map(r => ` 
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs">${r.ReqID}</td>
       <td class="p-3 font-semibold">${r.Name} <span class="text-xs text-gray-500">(${r.EmpID})</span></td>
@@ -242,7 +243,7 @@ function renderRequestsTable(reqs) {
         ${r.AdminStatus}
       </td>
       <td class="p-3 space-x-1">
-        ${r.AdminStatus === "Pending" ? `
+        ${r.AdminStatus === "Pending" ? ` 
           <button onclick="decideRequest('${r.ReqID}', 'Approved')" class="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-xs">Approve</button>
           <button onclick="decideRequest('${r.ReqID}', 'Rejected')" class="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded text-xs">Reject</button>
         ` : '-'}
@@ -262,7 +263,7 @@ async function decideRequest(reqId, decision) {
 // 3. कर्मचारी प्रबंधन व Device Reset
 function renderEmployeesTable(emps) {
   const tbody = document.getElementById("employeesTableBody");
-  tbody.innerHTML = emps.map(e => `
+  tbody.innerHTML = emps.map(e => ` 
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs">${e.EmpID}</td>
       <td class="p-3 font-semibold">${e.Name}</td>
@@ -341,7 +342,7 @@ async function generateSalaryReport() {
   const tbody = document.getElementById("salaryReportBody");
   tbody.innerHTML = currentSalaryReport.map(r => {
     const lateWarn = r.Late >= 3 ? `<span title="3 या अधिक Late!" class="ml-1 text-red-600 font-extrabold">⚠️</span>` : "";
-    return `
+    return ` 
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs">${r.EmpID}</td>
       <td class="p-3 font-semibold">${r.Name}</td>
@@ -356,7 +357,7 @@ async function generateSalaryReport() {
       <td class="p-3 text-center text-xs">${r.TotalHours}</td>
       <td class="p-3 text-center bg-emerald-50 font-extrabold text-emerald-800">${r.PayableDays}</td>
     </tr>
-  `}).join("");
+  `).join("");
 }
 
 function downloadSalaryCSV() {
@@ -374,6 +375,7 @@ function downloadSalaryCSV() {
   link.click();
 }
 
+// ===== Employee Detail Modal (Monthly Summary) =====
 let currentDetailEmployeeId = null;
 let currentDetailEmployee = null;
 let currentDetailRecords = [];
@@ -423,7 +425,7 @@ async function loadEmployeeMonthlyDetail(employeeId, month) {
 
   const allRecords = getAllRecordsFromCache();
   let records = allRecords.filter(record => {
-    const recordEmployeeId = record.employeeId || record.empId || record.id || record.name || record.employeeName;
+    const recordEmployeeId = record.employeeId || record.empId || record.id || record.name || record.employeeName || record.EmpID;
     const recordDate = record.date || record.attendanceDate || "";
     return String(recordEmployeeId) === String(employeeId) && String(recordDate).startsWith(month);
   });
