@@ -15,17 +15,22 @@ let activeProfileSubTab = "ALL"; // ALL | TOUR | LEAVE
 
 const LIVE_SYNC_INTERVAL_MS = 15000;
 const IDLE_LOCK_MS = 10 * 60 * 1000; // 10 Minutes Auto-Lock
-const DEFAULT_PIN_HASH = "e6a77e12c38f861d46d79d295e0b8d7e04d78769f2b144a502267b604e0a33f1"; // Exact SHA-256 of "2026"
+const DEFAULT_PIN = "2026";
 
 // ==================== 1. SECURITY & PIN LOCK ENGINE ====================
 async function sha256(text) {
-  const msgBuffer = new TextEncoder().encode(String(text));
-  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
-  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+  if (window.crypto && crypto.subtle) {
+    const msgBuffer = new TextEncoder().encode(String(text));
+    const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return "PLAIN_" + String(text);
 }
 
-function getStoredPinHash() {
-  return localStorage.getItem("agrihaziri_admin_pin_hash") || DEFAULT_PIN_HASH;
+async function getStoredPinHash() {
+  const saved = localStorage.getItem("agrihaziri_admin_pin_hash");
+  if (saved) return saved;
+  return await sha256(DEFAULT_PIN);
 }
 
 function logAudit(action, details) {
@@ -76,9 +81,11 @@ async function verifyAdminPin(e) {
 
   const entered = document.getElementById("adminPinInput").value.trim();
   const enteredHash = await sha256(entered);
+  const validHash = await getStoredPinHash();
 
-  if (enteredHash === getStoredPinHash()) {
+  if (enteredHash === validHash) {
     localStorage.removeItem("agrihaziri_failed_attempts");
+    localStorage.removeItem("agrihaziri_lock_until");
     sessionStorage.setItem("agrihaziri_unlocked", "1");
     document.getElementById("securityLockOverlay").classList.add("hidden");
     document.getElementById("adminPinInput").value = "";
@@ -126,7 +133,8 @@ async function handleChangeAdminPin(e) {
 
   if (newPin.length < 4) return alert("नया PIN कम से कम 4 अंकों का होना चाहिए!");
   const oldHash = await sha256(oldPin);
-  if (oldHash !== getStoredPinHash()) return alert("❌ वर्तमान PIN गलत है!");
+  const validHash = await getStoredPinHash();
+  if (oldHash !== validHash) return alert("❌ वर्तमान PIN गलत है!");
 
   const newHash = await sha256(newPin);
   localStorage.setItem("agrihaziri_admin_pin_hash", newHash);
