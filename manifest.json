@@ -1,11 +1,11 @@
 {
-  "name": "AgriHaziri Admin - दंतेवाड़ा",
-  "short_name": "Haziri Admin",
-  "description": "कार्यालय सहायक कृषि अभियंता, दंतेवाड़ा - Admin PWA Portal",
+  "name": "AgriHaziri Pro Admin - दंतेवाड़ा",
+  "short_name": "Haziri Pro",
+  "description": "कार्यालय सहायक कृषि अभियंता, दंतेवाड़ा - High Security Admin PWA",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#0f172a",
   "theme_color": "#0d5c50",
   "icons": [
