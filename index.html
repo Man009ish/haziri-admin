@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgriHaziri Admin - दंतेवाड़ा</title>
+  <title>AgriHaziri Pro Admin - दंतेवाड़ा</title>
   
-  <!-- PWA & Mobile Icons (Using the image_5 icon.png exactly) -->
+  <!-- PWA & Mobile Icons -->
   <meta name="theme-color" content="#0d5c50" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,112 +16,205 @@
   <link rel="icon" type="image/png" href="./icon.png" />
   
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      body * { visibility: hidden; }
+      #printableProfileArea, #printableProfileArea * { visibility: visible; }
+      #printableProfileArea { position: absolute; left: 0; top: 0; width: 100%; background: white; padding: 16px; }
+      .no-print { display: none !important; }
+    }
+    .emp-link {
+      color: #0f766e;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      border-bottom: 1px dashed #0f766e;
+      transition: all 0.15s ease;
+    }
+    .emp-link:hover {
+      color: #064e3b;
+      background-color: #ecfdf5;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+  </style>
 </head>
 <body class="bg-slate-100 font-sans text-gray-800">
 
+  <!-- ==================== SECURITY PIN LOCK SCREEN ==================== -->
+  <div id="securityLockOverlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-emerald-500/30">
+      <div class="bg-gradient-to-r from-emerald-900 to-slate-900 p-6 text-center text-white">
+        <img src="./icon.png" alt="AgriHaziri" class="w-16 h-16 rounded-2xl mx-auto mb-3 border-2 border-emerald-400 shadow-lg object-cover" />
+        <h2 class="text-lg font-extrabold tracking-wide text-emerald-300">AgriHaziri Pro Security</h2>
+        <p class="text-xs text-slate-300 mt-1">कार्यालय सहायक कृषि अभियंता, दंतेवाड़ा</p>
+      </div>
+      <form onsubmit="verifyAdminPin(event)" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 text-center">एडमिन सुरक्षा PIN दर्ज करें</label>
+          <input type="password" id="adminPinInput" maxlength="6" inputmode="numeric" placeholder="••••" required autofocus
+            class="w-full text-center text-2xl tracking-[0.6em] font-extrabold border-2 border-slate-300 focus:border-emerald-600 focus:outline-none rounded-xl py-3 bg-slate-50" />
+          <p id="pinErrorMsg" class="text-xs text-red-600 font-semibold text-center mt-2 hidden"></p>
+        </div>
+        <button type="submit" id="unlockBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-xl shadow-md transition">
+          🔓 डैशबोर्ड अनलॉक करें
+        </button>
+        <p class="text-[11px] text-center text-slate-400">डिफ़ॉल्ट PIN: <b>2026</b> (अंदर Settings से बदलें)</p>
+      </form>
+    </div>
+  </div>
+
   <!-- Top Loader -->
   <div id="globalLoader" class="hidden fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
-    <div class="bg-white px-6 py-4 rounded-lg shadow-lg font-bold text-emerald-800 flex items-center space-x-3">
+    <div class="bg-white px-6 py-4 rounded-xl shadow-xl font-bold text-emerald-800 flex items-center space-x-3">
       <div class="w-5 h-5 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin"></div>
       <span>सर्वर से डेटा अपडेट हो रहा है...</span>
     </div>
   </div>
 
   <div class="flex flex-col md:flex-row min-h-screen">
-    <!-- Left / Top Sidebar (Mobile Responsive) -->
-    <aside class="w-full md:w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0">
+    <!-- Left / Top Sidebar -->
+    <aside class="w-full md:w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-emerald-950 text-slate-200 flex flex-col shrink-0 shadow-xl">
       <div class="p-4 md:p-5 border-b border-slate-800 flex items-center justify-between">
         <div class="flex items-center space-x-3">
-          <!-- Custom image_5 icon display inside top sidebar (Like BastarRide/Yantrik Shayak) -->
-          <img src="./icon.png" alt="Icon" class="w-10 h-10 rounded-xl border border-emerald-400 shadow-md object-cover" />
+          <img src="./icon.png" alt="Icon" class="w-11 h-11 rounded-xl border-2 border-emerald-400 shadow-md object-cover" />
           <div>
-            <h1 class="text-base md:text-lg font-extrabold text-emerald-400 tracking-wide leading-tight">AgriHaziri Portal</h1>
+            <h1 class="text-base md:text-lg font-extrabold text-emerald-400 tracking-wide leading-tight">AgriHaziri Pro</h1>
             <p class="text-[11px] text-slate-400">Admin Control Panel</p>
           </div>
         </div>
-        <button onclick="loadDashboard(false)" class="md:hidden bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded text-xs font-bold">🔄 Sync</button>
+        <div class="flex items-center gap-1.5 md:hidden">
+          <button onclick="lockPortalNow()" title="Lock Screen" class="bg-slate-800 text-amber-400 px-2.5 py-1.5 rounded text-xs font-bold">🔒</button>
+          <button onclick="loadDashboard(false)" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded text-xs font-bold">🔄 Sync</button>
+        </div>
       </div>
 
-      <nav class="flex md:flex-col overflow-x-auto p-2 md:p-3 gap-1.5 text-xs md:text-sm whitespace-nowrap">
-        <button data-tab="tabToday" onclick="switchTab('tabToday')" class="nav-btn text-left px-3 md:px-4 py-2 md:py-2.5 rounded bg-emerald-700 text-white font-medium">
+      <nav class="flex md:flex-col overflow-x-auto p-2.5 md:p-3 gap-1.5 text-xs md:text-sm whitespace-nowrap">
+        <button data-tab="tabToday" onclick="switchTab('tabToday')" class="nav-btn text-left px-3.5 py-2.5 rounded-lg bg-emerald-700 text-white font-semibold shadow-sm">
           📊 आज की लाइव हाज़िरी
         </button>
-        <button data-tab="tabRequests" onclick="switchTab('tabRequests')" class="nav-btn text-left px-3 md:px-4 py-2 md:py-2.5 rounded hover:bg-slate-800 flex items-center space-x-2">
-          <span>📝 छुट्टी / टूर</span>
-          <span id="pendingBadge" class="bg-amber-500 text-slate-900 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+        <button data-tab="tabRequests" onclick="switchTab('tabRequests')" class="nav-btn text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-800/80 flex items-center justify-between">
+          <span>📝 छुट्टी / टूर आवेदन</span>
+          <span id="pendingBadge" class="ml-2 bg-amber-500 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-full">0</span>
         </button>
-        <button data-tab="tabLocations" onclick="switchTab('tabLocations')" class="nav-btn text-left px-3 md:px-4 py-2 md:py-2.5 rounded hover:bg-slate-800">
-          📍 लोकेशन
+        <button data-tab="tabLocations" onclick="switchTab('tabLocations')" class="nav-btn text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-800/80">
+          📍 जियो-लोकेशन
         </button>
-        <button data-tab="tabEmployees" onclick="switchTab('tabEmployees')" class="nav-btn text-left px-3 md:px-4 py-2 md:py-2.5 rounded hover:bg-slate-800">
-          👥 कर्मचारी
+        <button data-tab="tabEmployees" onclick="switchTab('tabEmployees')" class="nav-btn text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-800/80">
+          👥 कर्मचारी सूची
         </button>
-        <button data-tab="tabSalary" onclick="switchTab('tabSalary')" class="nav-btn text-left px-3 md:px-4 py-2 md:py-2.5 rounded hover:bg-slate-800">
+        <button data-tab="tabSalary" onclick="switchTab('tabSalary')" class="nav-btn text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-800/80">
           💰 वेतन रिपोर्ट
+        </button>
+        <button data-tab="tabSecurity" onclick="switchTab('tabSecurity')" class="nav-btn text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-800/80">
+          🛡️ सुरक्षा एवं ऑडिट
         </button>
       </nav>
 
-      <div class="hidden md:block p-4 border-t border-slate-800 text-xs text-slate-400 mt-auto">
-        <button onclick="loadDashboard(false)" class="w-full bg-slate-800 hover:bg-slate-700 text-white py-2 rounded">🔄 डेटा रिफ्रेश करें</button>
+      <div class="hidden md:block p-4 border-t border-slate-800/80 text-xs text-slate-400 mt-auto space-y-2">
+        <button onclick="loadDashboard(false)" class="w-full bg-emerald-800/80 hover:bg-emerald-700 text-white py-2 rounded-lg font-semibold transition">🔄 डेटा रिफ्रेश करें</button>
+        <button onclick="lockPortalNow()" class="w-full bg-slate-800 hover:bg-red-900/70 text-amber-300 py-2 rounded-lg font-semibold transition">🔒 स्क्रीन लॉक करें</button>
       </div>
     </aside>
 
     <!-- Main Content -->
     <main class="flex-1 p-3 md:p-6 overflow-y-auto">
-      <header class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-5 bg-white p-3.5 md:p-4 rounded-lg shadow-sm">
+      <!-- TOP HEADER -->
+      <header class="flex flex-col lg:flex-row justify-between lg:items-center gap-3 mb-5 bg-white p-4 rounded-xl shadow-sm border border-slate-200/70">
         <div>
-          <h2 class="text-base md:text-lg font-bold text-slate-800">कार्यालय उपस्थिति प्रबंधन डैशबोर्ड</h2>
-          <p id="headerDate" class="text-xs text-slate-500">लोड हो रहा है...</p>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-base md:text-lg font-extrabold text-slate-800">कार्यालय उपस्थिति प्रबंधन डैशबोर्ड</h2>
+            <span class="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">🛡️ PIN Protected</span>
+          </div>
+          <p id="headerDate" class="text-xs text-slate-500 mt-0.5">लोड हो रहा है...</p>
         </div>
-        <span class="self-start sm:self-auto text-[11px] bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full font-semibold">कृषि अभियांत्रिकी, दंतेवाड़ा</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg font-semibold border">🏛️ कृषि अभियांत्रिकी, दंतेवाड़ा</span>
+          <span class="text-xs bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg font-semibold border border-blue-200">💡 किसी भी नाम पर क्लिक कर 360° रिकॉर्ड देखें</span>
+        </div>
       </header>
 
-      <!-- TAB 1: TODAY'S LIVE ATTENDANCE -->
+      <!-- ==================== TAB 1: TODAY'S LIVE ATTENDANCE ==================== -->
       <section id="tabToday" class="tab-section space-y-5">
-        <!-- CLICKABLE FILTER CARDS -->
+        <!-- CLICKABLE KPI FILTER CARDS -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-          <div id="cardFilterALL" onclick="filterTodayView('ALL')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-3.5 md:p-4 rounded-lg shadow-sm border-l-4 border-slate-600 ring-2 ring-slate-400">
+          <div id="cardFilterALL" onclick="filterTodayView('ALL')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-4 rounded-xl shadow-sm border-l-4 border-slate-700 ring-2 ring-slate-400">
             <div class="flex justify-between items-center">
-              <p class="text-xs text-gray-500 font-semibold">कुल सक्रिय</p>
-              <span class="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">सभी</span>
+              <p class="text-xs text-gray-500 font-bold uppercase">कुल सक्रिय स्टाफ</p>
+              <span class="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-600 font-semibold">सभी</span>
             </div>
-            <p id="statTotal" class="text-2xl font-extrabold mt-1">0</p>
+            <p id="statTotal" class="text-2xl md:text-3xl font-extrabold text-slate-800 mt-1">0</p>
           </div>
-          <div id="cardFilterPRESENT" onclick="filterTodayView('PRESENT')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-3.5 md:p-4 rounded-lg shadow-sm border-l-4 border-emerald-600">
+          <div id="cardFilterPRESENT" onclick="filterTodayView('PRESENT')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-600">
             <div class="flex justify-between items-center">
-              <p class="text-xs text-gray-500 font-semibold">उपस्थित / टूर</p>
-              <span class="text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded text-emerald-700">फिल्टर</span>
+              <p class="text-xs text-gray-500 font-bold uppercase">उपस्थित / टूर</p>
+              <span class="text-[10px] bg-emerald-50 px-2 py-0.5 rounded-full text-emerald-700 font-semibold">फिल्टर</span>
             </div>
-            <p id="statPresent" class="text-2xl font-extrabold text-emerald-700 mt-1">0</p>
+            <p id="statPresent" class="text-2xl md:text-3xl font-extrabold text-emerald-700 mt-1">0</p>
           </div>
-          <div id="cardFilterLATE" onclick="filterTodayView('LATE')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-3.5 md:p-4 rounded-lg shadow-sm border-l-4 border-amber-500">
+          <div id="cardFilterLATE" onclick="filterTodayView('LATE')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500">
             <div class="flex justify-between items-center">
-              <p class="text-xs text-gray-500 font-semibold">विलंब / अर्ध</p>
-              <span class="text-[10px] bg-amber-50 px-1.5 py-0.5 rounded text-amber-700">फिल्टर</span>
+              <p class="text-xs text-gray-500 font-bold uppercase">विलंब / अर्ध-दिवस</p>
+              <span class="text-[10px] bg-amber-50 px-2 py-0.5 rounded-full text-amber-700 font-semibold">फिल्टर</span>
             </div>
-            <p id="statLate" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+            <p id="statLate" class="text-2xl md:text-3xl font-extrabold text-amber-600 mt-1">0</p>
           </div>
-          <div id="cardFilterABSENT" onclick="filterTodayView('ABSENT')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-3.5 md:p-4 rounded-lg shadow-sm border-l-4 border-red-600">
+          <div id="cardFilterABSENT" onclick="filterTodayView('ABSENT')" class="stat-card cursor-pointer transition transform hover:-translate-y-0.5 bg-white p-4 rounded-xl shadow-sm border-l-4 border-red-600">
             <div class="flex justify-between items-center">
-              <p class="text-xs text-gray-500 font-semibold">अनुपस्थित</p>
-              <span class="text-[10px] bg-red-50 px-1.5 py-0.5 rounded text-red-700">लिस्ट</span>
+              <p class="text-xs text-gray-500 font-bold uppercase">अनुपस्थित / अवकाश</p>
+              <span class="text-[10px] bg-red-50 px-2 py-0.5 rounded-full text-red-700 font-semibold">लिस्ट</span>
             </div>
-            <p id="statAbsent" class="text-2xl font-extrabold text-red-600 mt-1">0</p>
+            <p id="statAbsent" class="text-2xl md:text-3xl font-extrabold text-red-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- SMART ANALYTICS & BLOCK-WISE SUMMARY BAR -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 bg-white p-4 rounded-xl shadow-sm border border-slate-200/70">
+            <div class="flex justify-between items-center mb-3">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">📊 आज की उपस्थिति अनुपात (Attendance Ratio)</h3>
+              <span id="attendancePercentBadge" class="text-xs font-extrabold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">0% उपस्थिति</span>
+            </div>
+            <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden flex">
+              <div id="barPresent" class="bg-emerald-600 h-full transition-all duration-500" style="width: 0%" title="Present / Tour"></div>
+              <div id="barLate" class="bg-amber-500 h-full transition-all duration-500" style="width: 0%" title="Late / Half-Day"></div>
+              <div id="barAbsent" class="bg-red-500 h-full transition-all duration-500" style="width: 0%" title="Absent"></div>
+            </div>
+            <div class="flex flex-wrap gap-4 mt-2.5 text-xs text-slate-600">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> समय पर / टूर</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> विलंब / अर्ध-दिवस</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> अनुपस्थित</span>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200/70 flex flex-col justify-between">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-2">🔍 त्वरित सर्च व ऑफिस फ़िल्टर</h3>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input type="text" id="liveSearchInput" oninput="applyLiveFilters()" placeholder="नाम या EmpID खोजें..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-full focus:border-emerald-600 focus:outline-none" />
+              <select id="liveLocationFilter" onchange="applyLiveFilters()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-slate-50 font-semibold">
+                <option value="ALL">सभी ऑफिस/नर्सरी</option>
+              </select>
+            </div>
           </div>
         </div>
 
         <!-- LIVE PUNCH TABLE -->
-        <div id="liveLogsBox" class="bg-white rounded-lg shadow-sm overflow-x-auto">
-          <div class="p-3.5 md:p-4 border-b flex justify-between items-center">
-            <span id="todayTableHeading" class="font-bold text-sm md:text-base text-slate-700">आज का लाइव लॉग (सभी उपस्थित कर्मचारी)</span>
-            <button onclick="filterTodayView('ALL')" class="text-xs text-blue-600 underline shrink-0 ml-2">सभी दिखाएं</button>
+        <div id="liveLogsBox" class="bg-white rounded-xl shadow-sm overflow-x-auto border border-slate-200/70">
+          <div class="p-4 border-b flex justify-between items-center bg-slate-50/60">
+            <span id="todayTableHeading" class="font-bold text-sm md:text-base text-slate-800">आज का लाइव लॉग (सभी उपस्थित कर्मचारी)</span>
+            <button onclick="filterTodayView('ALL')" class="text-xs text-emerald-700 font-bold underline shrink-0 ml-2">सभी दिखाएं</button>
           </div>
-          <table class="w-full text-left border-collapse min-w-[680px]">
+          <table class="w-full text-left border-collapse min-w-[740px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-600 border-b">
               <tr>
-                <th class="p-3">ID</th><th class="p-3">नाम</th><th class="p-3">ऑफिस / स्थान व सैटेलाइट मैप</th>
-                <th class="p-3">In-Time</th><th class="p-3">Out-Time</th><th class="p-3">कुल घंटे</th>
-                <th class="p-3">सेल्फी</th><th class="p-3">स्टेटस</th>
+                <th class="p-3">ID</th>
+                <th class="p-3">नाम (360° प्रोफाइल)</th>
+                <th class="p-3">ऑफिस / स्थान व सैटेलाइट मैप</th>
+                <th class="p-3">In-Time</th>
+                <th class="p-3">Out-Time</th>
+                <th class="p-3">कुल घंटे</th>
+                <th class="p-3">सेल्फी</th>
+                <th class="p-3">स्टेटस</th>
               </tr>
             </thead>
             <tbody id="todayLogsBody"></tbody>
@@ -129,16 +222,20 @@
         </div>
 
         <!-- ABSENT / ON-LEAVE LIST BOX -->
-        <div id="absentListBox" class="hidden bg-white rounded-lg shadow-sm overflow-x-auto border border-red-200">
-          <div class="p-3.5 md:p-4 border-b bg-red-50 flex justify-between items-center">
+        <div id="absentListBox" class="hidden bg-white rounded-xl shadow-sm overflow-x-auto border border-red-200">
+          <div class="p-4 border-b bg-red-50 flex justify-between items-center">
             <span class="font-bold text-sm text-red-800">आज अनुपस्थित / अवकाश पर चल रहे कर्मचारियों की सूची</span>
-            <button onclick="filterTodayView('ALL')" class="text-xs bg-white border px-3 py-1 rounded text-gray-700 shrink-0 ml-2">✕ बंद करें</button>
+            <button onclick="filterTodayView('ALL')" class="text-xs bg-white border px-3 py-1 rounded-lg text-gray-700 font-semibold shrink-0 ml-2">✕ बंद करें</button>
           </div>
-          <table class="w-full text-left border-collapse min-w-[620px]">
+          <table class="w-full text-left border-collapse min-w-[650px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-600 border-b">
               <tr>
-                <th class="p-3">Emp ID</th><th class="p-3">नाम</th><th class="p-3">पद</th>
-                <th class="p-3">निर्धारित ऑफिस/नर्सरी</th><th class="p-3">स्थिति</th><th class="p-3">कार्रवाई</th>
+                <th class="p-3">Emp ID</th>
+                <th class="p-3">नाम (360° प्रोफाइल)</th>
+                <th class="p-3">पद</th>
+                <th class="p-3">निर्धारित ऑफिस/नर्सरी</th>
+                <th class="p-3">स्थिति</th>
+                <th class="p-3">कार्रवाई</th>
               </tr>
             </thead>
             <tbody id="absentLogsBody"></tbody>
@@ -146,16 +243,42 @@
         </div>
       </section>
 
-      <!-- TAB 2: LEAVE & TOUR REQUESTS -->
-      <section id="tabRequests" class="tab-section hidden">
-        <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
-          <div class="p-4 border-b font-bold text-slate-700">छुट्टी (CL / EL / OL) और फील्ड टूर आवेदन</div>
-          <table class="w-full text-left border-collapse min-w-[680px]">
+      <!-- ==================== TAB 2: LEAVE & TOUR REQUESTS ==================== -->
+      <section id="tabRequests" class="tab-section hidden space-y-4">
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200/70 flex flex-wrap justify-between items-center gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-slate-800 text-sm">छुट्टी (CL / EL / OL) और फील्ड टूर आवेदन</span>
+            <select id="reqStatusFilter" onchange="renderRequestsTable(globalData.requests || [])" class="border rounded-lg px-2.5 py-1 text-xs font-semibold bg-slate-50">
+              <option value="ALL">सभी स्टेटस</option>
+              <option value="Pending">⏳ केवल Pending</option>
+              <option value="Approved">✅ Approved</option>
+              <option value="Rejected">❌ Rejected</option>
+            </select>
+            <select id="reqTypeFilter" onchange="renderRequestsTable(globalData.requests || [])" class="border rounded-lg px-2.5 py-1 text-xs font-semibold bg-slate-50">
+              <option value="ALL">सभी प्रकार (Tour + Leave)</option>
+              <option value="Tour">🚙 केवल Tour</option>
+              <option value="CL">CL</option>
+              <option value="EL">EL</option>
+              <option value="OL">OL</option>
+            </select>
+          </div>
+          <button onclick="approveAllPending()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-sm">
+            ✅ सभी Pending स्वीकृत करें
+          </button>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm overflow-x-auto border border-slate-200/70">
+          <table class="w-full text-left border-collapse min-w-[720px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-600 border-b">
               <tr>
-                <th class="p-3">Req ID</th><th class="p-3">कर्मचारी</th><th class="p-3">प्रकार</th>
-                <th class="p-3">अवधि</th><th class="p-3">दिन</th><th class="p-3">कारण / स्थान</th>
-                <th class="p-3">स्थिति</th><th class="p-3">कार्रवाई</th>
+                <th class="p-3">Req ID</th>
+                <th class="p-3">कर्मचारी (प्रोफाइल देखें)</th>
+                <th class="p-3">प्रकार</th>
+                <th class="p-3">अवधि</th>
+                <th class="p-3">दिन</th>
+                <th class="p-3">कारण / स्थान</th>
+                <th class="p-3">स्थिति</th>
+                <th class="p-3">कार्रवाई</th>
               </tr>
             </thead>
             <tbody id="requestsTableBody"></tbody>
@@ -163,28 +286,28 @@
         </div>
       </section>
 
-      <!-- TAB 3: GEO-FENCING LOCATIONS -->
+      <!-- ==================== TAB 3: GEO-FENCING LOCATIONS ==================== -->
       <section id="tabLocations" class="tab-section hidden space-y-5">
-        <form onsubmit="handleSaveLocation(event)" class="bg-white p-4 md:p-5 rounded-lg shadow-sm space-y-4">
+        <form onsubmit="handleSaveLocation(event)" class="bg-white p-4 md:p-5 rounded-xl shadow-sm border border-slate-200/70 space-y-4">
           <h3 id="locFormTitle" class="font-bold text-slate-800">नई ऑफिस / नर्सरी लोकेशन जोड़ें</h3>
           <input type="hidden" id="locIdInput" />
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-            <input type="text" id="locNameInput" placeholder="जगह का नाम (उदा. Dantewada Office)" required class="border p-2 rounded text-sm sm:col-span-2" />
-            <input type="number" step="any" id="locLatInput" placeholder="Latitude (उदा. 18.8981)" required class="border p-2 rounded text-sm" />
-            <input type="number" step="any" id="locLngInput" placeholder="Longitude (उदा. 81.3489)" required class="border p-2 rounded text-sm" />
-            <input type="number" id="locRadiusInput" value="60" placeholder="दायरा (मीटर में)" required class="border p-2 rounded text-sm" />
+            <input type="text" id="locNameInput" placeholder="जगह का नाम (उदा. Dantewada Office)" required class="border p-2 rounded-lg text-sm sm:col-span-2" />
+            <input type="number" step="any" id="locLatInput" placeholder="Latitude (उदा. 18.8981)" required class="border p-2 rounded-lg text-sm" />
+            <input type="number" step="any" id="locLngInput" placeholder="Longitude (उदा. 81.3489)" required class="border p-2 rounded-lg text-sm" />
+            <input type="number" id="locRadiusInput" value="60" placeholder="दायरा (मीटर में)" required class="border p-2 rounded-lg text-sm" />
           </div>
           <div class="flex items-center space-x-3">
-            <select id="locStatusInput" class="border p-2 rounded text-sm">
+            <select id="locStatusInput" class="border p-2 rounded-lg text-sm">
               <option value="Active">Active</option>
               <option value="Inactive">Inactive</option>
             </select>
-            <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded text-sm font-semibold">लोकेशन सेव करें</button>
-            <button type="button" id="cancelLocEditBtn" onclick="resetLocationForm()" class="hidden bg-gray-400 text-white px-4 py-2 rounded text-sm">Cancel</button>
+            <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-lg text-sm font-semibold">लोकेशन सेव करें</button>
+            <button type="button" id="cancelLocEditBtn" onclick="resetLocationForm()" class="hidden bg-gray-400 text-white px-4 py-2 rounded-lg text-sm">Cancel</button>
           </div>
         </form>
 
-        <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
+        <div class="bg-white rounded-xl shadow-sm overflow-x-auto border border-slate-200/70">
           <table class="w-full text-left border-collapse min-w-[600px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-600 border-b">
               <tr>
@@ -197,59 +320,68 @@
         </div>
       </section>
 
-      <!-- TAB 4: EMPLOYEES MASTER -->
+      <!-- ==================== TAB 4: EMPLOYEES MASTER ==================== -->
       <section id="tabEmployees" class="tab-section hidden space-y-5">
-        <form onsubmit="handleSaveEmployee(event)" class="bg-white p-4 md:p-5 rounded-lg shadow-sm space-y-4">
+        <form onsubmit="handleSaveEmployee(event)" class="bg-white p-4 md:p-5 rounded-xl shadow-sm border border-slate-200/70 space-y-4">
           <div class="flex justify-between items-center border-b pb-2">
             <h3 class="font-bold text-slate-800">नया कर्मचारी जोड़ें / एडिट करें</h3>
-            <button type="button" onclick="this.closest('form').reset(); document.getElementById('empLocInput').value='ALL';" class="text-xs bg-gray-200 hover:bg-gray-300 px-3 py-1 rounded text-gray-700">फॉर्म साफ़ करें</button>
+            <button type="button" onclick="this.closest('form').reset(); document.getElementById('empLocInput').value='ALL';" class="text-xs bg-gray-200 hover:bg-gray-300 px-3 py-1 rounded-lg text-gray-700">फॉर्म साफ़ करें</button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">1. कर्मचारी ID *</label>
-              <input type="text" id="empIdInput" placeholder="उदा. EMP02" required class="border p-2 rounded text-sm w-full" />
+              <input type="text" id="empIdInput" placeholder="उदा. EMP02" required class="border p-2 rounded-lg text-sm w-full" />
             </div>
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">2. पूरा नाम *</label>
-              <input type="text" id="empNameInput" placeholder="उदा. कृष्ण कुमार नेताम" required class="border p-2 rounded text-sm w-full" />
+              <input type="text" id="empNameInput" placeholder="उदा. कृष्ण कुमार नेताम" required class="border p-2 rounded-lg text-sm w-full" />
             </div>
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">3. पद (Designation) *</label>
-              <input type="text" id="empDesigInput" placeholder="उदा. Welder / Operator" required class="border p-2 rounded text-sm w-full" />
+              <input type="text" id="empDesigInput" placeholder="उदा. Welder / Operator" required class="border p-2 rounded-lg text-sm w-full" />
             </div>
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">4. मोबाइल नंबर *</label>
-              <input type="text" id="empMobileInput" placeholder="10 अंकों का नंबर" required class="border p-2 rounded text-sm w-full" />
+              <input type="text" id="empMobileInput" placeholder="10 अंकों का नंबर" required class="border p-2 rounded-lg text-sm w-full" />
             </div>
             <div>
               <label class="block text-xs font-bold text-blue-700 mb-1">5. Assigned Office ID *</label>
-              <input type="text" id="empLocInput" value="ALL" placeholder="LOC01 या ALL" required class="border border-blue-300 bg-blue-50 p-2 rounded text-sm font-mono w-full" />
+              <input type="text" id="empLocInput" value="ALL" placeholder="LOC01 या ALL" required class="border border-blue-300 bg-blue-50 p-2 rounded-lg text-sm font-mono w-full" />
             </div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">6. CL कोटा</label>
-              <input type="number" id="empClInput" value="12" class="border p-2 rounded text-sm w-full" />
+              <input type="number" id="empClInput" value="12" class="border p-2 rounded-lg text-sm w-full" />
             </div>
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">7. EL कोटा</label>
-              <input type="number" id="empElInput" value="30" class="border p-2 rounded text-sm w-full" />
+              <input type="number" id="empElInput" value="30" class="border p-2 rounded-lg text-sm w-full" />
             </div>
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">8. OL कोटा</label>
-              <input type="number" id="empOlInput" value="3" class="border p-2 rounded text-sm w-full" />
+              <input type="number" id="empOlInput" value="3" class="border p-2 rounded-lg text-sm w-full" />
             </div>
-            <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded text-sm font-semibold h-10">💾 सेव करें</button>
+            <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-lg text-sm font-semibold h-10">💾 सेव करें</button>
           </div>
         </form>
 
-        <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[700px]">
+        <div class="bg-white rounded-xl shadow-sm overflow-x-auto border border-slate-200/70">
+          <div class="p-3.5 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2">
+            <span class="font-bold text-sm text-slate-700">समस्त पंजीकृत कर्मचारी (नाम पर क्लिक कर मासिक टूर/छुट्टी देखें)</span>
+            <input type="text" id="empSearchInput" oninput="renderEmployeesTable(globalData.employees || [])" placeholder="कर्मचारी खोजें..." class="border rounded-lg px-3 py-1 text-xs w-56" />
+          </div>
+          <table class="w-full text-left border-collapse min-w-[750px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-600 border-b">
               <tr>
-                <th class="p-3">Emp ID</th><th class="p-3">नाम</th><th class="p-3">पद</th>
-                <th class="p-3">मोबाइल नं.</th><th class="p-3">Assigned Office</th><th class="p-3">मोबाइल लॉक</th>
-                <th class="p-3">छुट्टी बैलेंस</th><th class="p-3">एक्शन</th>
+                <th class="p-3">Emp ID</th>
+                <th class="p-3">नाम (360° प्रोफाइल)</th>
+                <th class="p-3">पद</th>
+                <th class="p-3">मोबाइल नं.</th>
+                <th class="p-3">Assigned Office</th>
+                <th class="p-3">मोबाइल लॉक</th>
+                <th class="p-3">छुट्टी बैलेंस</th>
+                <th class="p-3">एक्शन</th>
               </tr>
             </thead>
             <tbody id="employeesTableBody"></tbody>
@@ -257,22 +389,22 @@
         </div>
       </section>
 
-      <!-- TAB 5: MONTHLY SALARY REPORT -->
+      <!-- ==================== TAB 5: MONTHLY SALARY REPORT ==================== -->
       <section id="tabSalary" class="tab-section hidden space-y-4">
-        <div class="bg-white p-4 rounded-lg shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <label class="text-sm font-bold">माह चुनें:</label>
-            <input type="month" id="reportMonthInput" class="border p-2 rounded text-sm" />
-            <button onclick="generateSalaryReport()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded text-sm font-semibold">रिपोर्ट तैयार करें</button>
+            <input type="month" id="reportMonthInput" class="border p-2 rounded-lg text-sm" />
+            <button onclick="generateSalaryReport()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-semibold">रिपोर्ट तैयार करें</button>
           </div>
-          <button onclick="downloadSalaryCSV()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-semibold">📥 Accounts Excel (CSV)</button>
+          <button onclick="downloadSalaryCSV()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">📥 Accounts Excel (CSV)</button>
         </div>
 
-        <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
-          <table class="w-full text-left border-collapse text-sm min-w-[750px]">
+        <div class="bg-white rounded-xl shadow-sm overflow-x-auto border border-slate-200/70">
+          <table class="w-full text-left border-collapse text-sm min-w-[760px]">
             <thead class="bg-slate-800 text-white text-xs uppercase">
               <tr>
-                <th class="p-3">ID</th><th class="p-3">नाम</th><th class="p-3">पद</th>
+                <th class="p-3">ID</th><th class="p-3">नाम (मासिक टूर/छुट्टी देखें)</th><th class="p-3">पद</th>
                 <th class="p-3 text-center">Present</th><th class="p-3 text-center">Late</th><th class="p-3 text-center">Half</th>
                 <th class="p-3 text-center">Tour</th><th class="p-3 text-center">CL</th><th class="p-3 text-center">EL</th>
                 <th class="p-3 text-center">OL</th><th class="p-3 text-center">Hrs</th><th class="p-3 text-center bg-emerald-700">Payable Days</th>
@@ -282,10 +414,154 @@
           </table>
         </div>
       </section>
+
+      <!-- ==================== TAB 6: SECURITY & AUDIT LOG ==================== -->
+      <section id="tabSecurity" class="tab-section hidden space-y-5">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <!-- Change Admin PIN -->
+          <form onsubmit="handleChangeAdminPin(event)" class="bg-white p-5 rounded-xl shadow-sm border border-slate-200/70 space-y-4">
+            <h3 class="font-bold text-slate-800 border-b pb-2">🔐 एडमिन सुरक्षा PIN बदलें</h3>
+            <div>
+              <label class="block text-xs font-bold text-gray-600 mb-1">वर्तमान PIN *</label>
+              <input type="password" id="oldPinInput" maxlength="6" inputmode="numeric" required class="border p-2 rounded-lg text-sm w-full" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-600 mb-1">नया PIN (4-6 अंक) *</label>
+              <input type="password" id="newPinInput" maxlength="6" inputmode="numeric" required class="border p-2 rounded-lg text-sm w-full" />
+            </div>
+            <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-bold">PIN अपडेट करें</button>
+          </form>
+
+          <!-- Security Status Card -->
+          <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200/70 space-y-3">
+            <h3 class="font-bold text-slate-800 border-b pb-2">🛡️ सक्रिय सुरक्षा नीतियां (Active Policies)</h3>
+            <ul class="text-xs space-y-2.5 text-slate-700">
+              <li class="flex items-center justify-between bg-emerald-50 p-2.5 rounded-lg">
+                <span>SHA-256 Encrypted PIN Lock</span>
+                <span class="font-bold text-emerald-700">✅ सक्रिय</span>
+              </li>
+              <li class="flex items-center justify-between bg-emerald-50 p-2.5 rounded-lg">
+                <span>10-Minute Idle Auto-Lock</span>
+                <span class="font-bold text-emerald-700">✅ सक्रिय</span>
+              </li>
+              <li class="flex items-center justify-between bg-emerald-50 p-2.5 rounded-lg">
+                <span>Brute-Force 3-Attempt Lockout (5 Min)</span>
+                <span class="font-bold text-emerald-700">✅ सक्रिय</span>
+              </li>
+              <li class="flex items-center justify-between bg-blue-50 p-2.5 rounded-lg">
+                <span>Google Sheet Data Protection</span>
+                <span class="font-bold text-blue-700">100% Read/Write Safe</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Audit Log Table -->
+        <div class="bg-white rounded-xl shadow-sm overflow-x-auto border border-slate-200/70">
+          <div class="p-4 border-b flex justify-between items-center">
+            <span class="font-bold text-sm text-slate-800">📜 एडमिन गतिविधि ऑडिट लॉग (Recent Security Audit Trail)</span>
+            <button onclick="clearAuditLogs()" class="text-xs text-red-600 hover:underline font-semibold">लॉग साफ़ करें</button>
+          </div>
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 uppercase text-slate-600 border-b">
+              <tr>
+                <th class="p-3">समय (Timestamp)</th>
+                <th class="p-3">एक्शन (Action)</th>
+                <th class="p-3">विवरण (Details)</th>
+              </tr>
+            </thead>
+            <tbody id="auditLogsBody"></tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
 
-  <!-- SATELLITE MAP MODAL -->
+  <!-- ==================== EMPLOYEE 360° MONTHLY PROFILE MODAL ==================== -->
+  <div id="empProfileModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-2 md:p-4">
+    <div id="printableProfileArea" class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-300">
+      <!-- Modal Header -->
+      <div class="bg-gradient-to-r from-slate-900 to-emerald-950 text-white px-5 py-4 flex justify-between items-center shrink-0">
+        <div>
+          <span class="text-[10px] uppercase tracking-widest bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-full font-bold">Employee 360° Profile</span>
+          <h3 id="modalEmpName" class="text-lg md:text-xl font-extrabold mt-1">कर्मचारी विवरण</h3>
+          <p id="modalEmpMeta" class="text-xs text-slate-300 font-mono mt-0.5"></p>
+        </div>
+        <button onclick="closeEmployeeProfile()" class="no-print bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">✕ बंद करें</button>
+      </div>
+
+      <!-- Month Filter & Quick Export Bar -->
+      <div class="bg-slate-50 px-5 py-3 border-b flex flex-wrap justify-between items-center gap-3 shrink-0">
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-extrabold text-slate-700">📅 महीना चुनें:</label>
+          <input type="month" id="modalMonthPicker" onchange="refreshEmployeeProfileData()" class="border border-slate-300 bg-white px-3 py-1.5 rounded-lg text-xs font-bold text-slate-800 focus:border-emerald-600 focus:outline-none" />
+          <button onclick="showAllMonthsInProfile()" class="no-print text-xs bg-slate-200 hover:bg-slate-300 text-slate-800 px-2.5 py-1.5 rounded-lg font-semibold">सभी माह</button>
+        </div>
+        <div class="no-print flex items-center gap-2">
+          <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">🖨️ PDF / Print</button>
+          <a id="modalWhatsAppBtn" href="#" target="_blank" class="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">📲 WhatsApp समरी</a>
+        </div>
+      </div>
+
+      <!-- Scrollable Body -->
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- KPI Summary Pills -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+          <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+            <p class="text-[11px] text-emerald-700 font-bold">माह में Tour दिन</p>
+            <p id="profTourDays" class="text-xl font-extrabold text-emerald-900 mt-0.5">0</p>
+          </div>
+          <div class="bg-purple-50 border border-purple-200 p-3 rounded-xl">
+            <p class="text-[11px] text-purple-700 font-bold">माह में छुट्टी (दिन)</p>
+            <p id="profLeaveDays" class="text-xl font-extrabold text-purple-900 mt-0.5">0</p>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl">
+            <p class="text-[11px] text-amber-700 font-bold">शेष CL बैलेंस</p>
+            <p id="profClBal" class="text-xl font-extrabold text-amber-900 mt-0.5">0</p>
+          </div>
+          <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl">
+            <p class="text-[11px] text-blue-700 font-bold">शेष EL बैलेंस</p>
+            <p id="profElBal" class="text-xl font-extrabold text-blue-900 mt-0.5">0</p>
+          </div>
+          <div class="bg-indigo-50 border border-indigo-200 p-3 rounded-xl">
+            <p class="text-[11px] text-indigo-700 font-bold">शेष OL बैलेंस</p>
+            <p id="profOlBal" class="text-xl font-extrabold text-indigo-900 mt-0.5">0</p>
+          </div>
+          <div class="bg-slate-100 border border-slate-300 p-3 rounded-xl">
+            <p class="text-[11px] text-slate-600 font-bold">कुल आवेदन</p>
+            <p id="profTotalReqs" class="text-xl font-extrabold text-slate-900 mt-0.5">0</p>
+          </div>
+        </div>
+
+        <!-- Sub-Filter Tabs inside Modal -->
+        <div class="no-print flex flex-wrap gap-2 border-b pb-2.5">
+          <button onclick="setProfileTab('ALL')" id="pTabALL" class="prof-tab-btn bg-emerald-700 text-white px-3 py-1 rounded-lg text-xs font-bold">सभी रिकॉर्ड (Tour + Leave)</button>
+          <button onclick="setProfileTab('TOUR')" id="pTabTOUR" class="prof-tab-btn bg-slate-100 text-slate-700 px-3 py-1 rounded-lg text-xs font-bold">🚙 केवल फील्ड टूर (Tour)</button>
+          <button onclick="setProfileTab('LEAVE')" id="pTabLEAVE" class="prof-tab-btn bg-slate-100 text-slate-700 px-3 py-1 rounded-lg text-xs font-bold">📝 केवल अवकाश (CL/EL/OL)</button>
+        </div>
+
+        <!-- Applied Tour & Leave Records Table -->
+        <div class="overflow-x-auto border rounded-xl">
+          <table class="w-full text-left border-collapse text-xs min-w-[640px]">
+            <thead class="bg-slate-100 text-slate-700 uppercase border-b">
+              <tr>
+                <th class="p-3">Req ID</th>
+                <th class="p-3">प्रकार</th>
+                <th class="p-3">दिनांक (से - तक)</th>
+                <th class="p-3 text-center">दिन</th>
+                <th class="p-3">स्थान / कारण</th>
+                <th class="p-3">स्थिति</th>
+                <th class="p-3 no-print">त्वरित कार्रवाई</th>
+              </tr>
+            </thead>
+            <tbody id="modalRequestsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SATELLITE MAP MODAL ==================== -->
   <div id="satMapModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3 md:p-4">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center">
@@ -313,58 +589,7 @@
   </script>
 
   <script src="api.js"></script>
-  <script src="locations.js"></script>
+  <script src="location.js"></script>
   <script src="dashboard.js"></script>
-  <!-- Employee Detail Drawer -->
-<div id="employeeDetailModal" class="fixed inset-0 z-50 hidden">
-  <div class="absolute inset-0 bg-black/60" onclick="closeEmployeeDetail()"></div>
-  <div class="relative ml-auto h-full w-full sm:w-[540px] bg-gray-50 shadow-2xl overflow-y-auto">
-    <div class="sticky top-0 bg-white border-b px-4 py-3 flex items-center justify-between z-10">
-      <h3 class="font-bold text-gray-800">Employee Monthly Detail</h3>
-      <button onclick="closeEmployeeDetail()" class="w-9 h-9 rounded-full bg-gray-100 font-bold">✕</button>
-    </div>
-
-    <div class="p-4 space-y-4">
-      <div id="empDetailHeader" class="bg-white rounded-xl p-4 shadow-sm"></div>
-
-      <div class="bg-white rounded-xl p-4 shadow-sm flex items-center justify-between gap-3">
-        <label class="font-semibold text-sm">Month Select Karo</label>
-        <input type="month" id="empDetailMonth" onchange="onEmployeeMonthChange()" class="border rounded-lg px-3 py-2">
-      </div>
-
-      <div id="empSummaryCards" class="grid grid-cols-3 gap-2"></div>
-
-      <div class="flex gap-2 flex-wrap">
-        <button onclick="applyDetailFilter('ALL', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">All</button>
-        <button onclick="applyDetailFilter('CL', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">CL Only</button>
-        <button onclick="applyDetailFilter('TOUR', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">Tour Only</button>
-        <button onclick="applyDetailFilter('ABSENT', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">Absent Only</button>
-      </div>
-
-      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="min-w-[520px] w-full text-sm">
-            <thead class="bg-gray-100">
-              <tr>
-                <th class="px-3 py-2 text-left">Date</th>
-                <th class="px-3 py-2 text-left">Status</th>
-                <th class="px-3 py-2 text-left">In Time</th>
-                <th class="px-3 py-2 text-left">Out Time</th>
-                <th class="px-3 py-2 text-left">Place / Remark</th>
-              </tr>
-            </thead>
-            <tbody id="empDetailTableBody"></tbody>
-          </table>
-        </div>
-        <div id="empDetailEmpty" class="hidden p-6 text-center text-gray-500">Is month me koi record nahi mila</div>
-      </div>
-
-      <div class="flex gap-2 pb-6">
-        <button onclick="shareEmployeeSummaryOnWhatsApp()" class="flex-1 bg-green-600 text-white py-3 rounded-xl font-semibold">WhatsApp Par Summary Bhejo</button>
-        <button onclick="window.print()" class="flex-1 bg-gray-800 text-white py-3 rounded-xl font-semibold">Print</button>
-      </div>
-    </div>
-  </div>
-</div>
 </body>
 </html>
