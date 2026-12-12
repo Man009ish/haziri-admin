@@ -15,7 +15,7 @@ let activeProfileSubTab = "ALL"; // ALL | TOUR | LEAVE
 
 const LIVE_SYNC_INTERVAL_MS = 15000;
 const IDLE_LOCK_MS = 10 * 60 * 1000; // 10 Minutes Auto-Lock
-const DEFAULT_PIN_HASH = "8f913c2a42d0540c6a244862f268b8c0466c40c02b7b1f4c7d65522083a24171"; // SHA-256 of "2026"
+const DEFAULT_PIN_HASH = "e6a77e12c38f861d46d79d295e0b8d7e04d78769f2b144a502267b604e0a33f1"; // Exact SHA-256 of "2026"
 
 // ==================== 1. SECURITY & PIN LOCK ENGINE ====================
 async function sha256(text) {
