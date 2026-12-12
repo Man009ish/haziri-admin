@@ -8,7 +8,7 @@ const ASSETS = [
   "./index.html",
   "./dashboard.js",
   "./api.js",
-  "./location.js",
+  "./locations.js",
   "./manifest.json",
   "./icon.png"
 ];
