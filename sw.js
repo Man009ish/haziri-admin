@@ -1,9 +1,8 @@
 // ==========================================
-// AGRIHAZIRI ADMIN PORTAL - SERVICE WORKER
-// VERSION: v2.1 (Bug Fixed)
+// AGRIHAZIRI PRO ADMIN - SERVICE WORKER v3.0
 // ==========================================
 
-const CACHE_NAME = "agrihaziri-admin-v2.1";
+const CACHE_NAME = "agrihaziri-admin-v3.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -14,7 +13,6 @@ const ASSETS = [
   "./ofline.html"
 ];
 
-/* ---------- INSTALL ---------- */
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -22,7 +20,6 @@ self.addEventListener("install", (event) => {
   );
 });
 
-/* ---------- ACTIVATE ---------- */
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -32,33 +29,23 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-/* ---------- FETCH ---------- */
 self.addEventListener("fetch", (event) => {
-  // 1. Google Apps Script URLs ko bypass karein
-  if (event.request.url.includes("script.google.com")) {
-    return;
-  }
-
-  // 2. Sirf GET requests ko handle karein
-  if (event.request.method !== "GET") {
-    return;
-  }
+  if (event.request.url.includes("script.google.com")) return;
+  if (event.request.method !== "GET") return;
 
   const isSameOrigin = event.request.url.startsWith(self.location.origin);
 
-  // 3. Stale-While-Revalidate (Cache se turant dikhayein, background me update karein)
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
         .then((networkResponse) => {
           if (isSameOrigin && networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
           return networkResponse;
         })
         .catch(() => {
-          // Offline hone par navigation request ke liye ofline.html dikhayein
           if (event.request.mode === "navigate") {
             return caches.match("./ofline.html");
           }
