@@ -3,7 +3,7 @@
 // VERSION: v2.0 (Secure & Advanced)
 // ==========================================
 
-const CACHE_NAME = "agrihaziri-admin-v2";
+const CACHE_NAME = "agrihaziri-admin-v3";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
