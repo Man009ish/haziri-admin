@@ -1,27 +1,166 @@
 // =========================================================================
-// dashboard.js - Main Controller, Clickable Filters, Satellite Map & Live Sync
+// dashboard.js - AgriHaziri Pro Controller (v3.0)
+// Includes: Admin PIN Security, Auto-Lock, Audit Trail, Block Filter &
+//           Employee 360° Monthly Tour & Leave Profile Modal
 // =========================================================================
 let globalData = {};
 let currentSalaryReport = [];
 let currentTodayFilter = "ALL";
 let autoSyncTimer = null;
-const LIVE_SYNC_INTERVAL_MS = 15000;
+let idleTimer = null;
 
+// Employee 360 Profile State
+let activeProfileEmpId = null;
+let activeProfileSubTab = "ALL"; // ALL | TOUR | LEAVE
+
+const LIVE_SYNC_INTERVAL_MS = 15000;
+const IDLE_LOCK_MS = 10 * 60 * 1000; // 10 Minutes Auto-Lock
+const DEFAULT_PIN_HASH = "8f913c2a42d0540c6a244862f268b8c0466c40c02b7b1f4c7d65522083a24171"; // SHA-256 of "2026"
+
+// ==================== 1. SECURITY & PIN LOCK ENGINE ====================
+async function sha256(text) {
+  const msgBuffer = new TextEncoder().encode(String(text));
+  const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function getStoredPinHash() {
+  return localStorage.getItem("agrihaziri_admin_pin_hash") || DEFAULT_PIN_HASH;
+}
+
+function logAudit(action, details) {
+  const logs = JSON.parse(localStorage.getItem("agrihaziri_audit_logs") || "[]");
+  logs.unshift({
+    time: new Date().toLocaleString("en-IN"),
+    action,
+    details
+  });
+  localStorage.setItem("agrihaziri_audit_logs", JSON.stringify(logs.slice(0, 100)));
+  renderAuditLogs();
+}
+
+function renderAuditLogs() {
+  const tbody = document.getElementById("auditLogsBody");
+  if (!tbody) return;
+  const logs = JSON.parse(localStorage.getItem("agrihaziri_audit_logs") || "[]");
+  if (logs.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-400">कोई ऑडिट लॉग उपलब्ध नहीं है।</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = logs.map(l => `
+    <tr class="border-b hover:bg-slate-50">
+      <td class="p-3 font-mono text-slate-500">${l.time}</td>
+      <td class="p-3 font-bold text-emerald-800">${l.action}</td>
+      <td class="p-3 text-slate-700">${l.details}</td>
+    </tr>
+  `).join("");
+}
+
+function clearAuditLogs() {
+  if (!confirm("क्या आप सभी लोकल ऑडिट लॉग साफ़ करना चाहते हैं?")) return;
+  localStorage.removeItem("agrihaziri_audit_logs");
+  renderAuditLogs();
+}
+
+async function verifyAdminPin(e) {
+  e.preventDefault();
+  const lockUntil = Number(localStorage.getItem("agrihaziri_lock_until") || 0);
+  const errEl = document.getElementById("pinErrorMsg");
+
+  if (Date.now() < lockUntil) {
+    const mins = Math.ceil((lockUntil - Date.now()) / 60000);
+    errEl.innerText = `⚠️ बहुत अधिक गलत प्रयास! कृपया ${mins} मिनट बाद पुनः प्रयास करें।`;
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  const entered = document.getElementById("adminPinInput").value.trim();
+  const enteredHash = await sha256(entered);
+
+  if (enteredHash === getStoredPinHash()) {
+    localStorage.removeItem("agrihaziri_failed_attempts");
+    sessionStorage.setItem("agrihaziri_unlocked", "1");
+    document.getElementById("securityLockOverlay").classList.add("hidden");
+    document.getElementById("adminPinInput").value = "";
+    errEl.classList.add("hidden");
+    logAudit("ADMIN_LOGIN", "Admin Portal PIN के माध्यम से अनलॉक किया गया");
+    resetIdleTimer();
+    loadDashboard(false);
+    startLiveAutoSync();
+  } else {
+    const attempts = Number(localStorage.getItem("agrihaziri_failed_attempts") || 0) + 1;
+    localStorage.setItem("agrihaziri_failed_attempts", String(attempts));
+    logAudit("FAILED_LOGIN", `गलत PIN प्रयास (${attempts}/3)`);
+
+    if (attempts >= 3) {
+      localStorage.setItem("agrihaziri_lock_until", String(Date.now() + 5 * 60 * 1000));
+      localStorage.setItem("agrihaziri_failed_attempts", "0");
+      errEl.innerText = "🚨 3 बार गलत PIN! सुरक्षा हेतु 5 मिनट के लिए लॉक किया गया।";
+    } else {
+      errEl.innerText = `❌ गलत PIN! शेष प्रयास: ${3 - attempts}`;
+    }
+    errEl.classList.remove("hidden");
+  }
+}
+
+function lockPortalNow() {
+  sessionStorage.removeItem("agrihaziri_unlocked");
+  document.getElementById("securityLockOverlay").classList.remove("hidden");
+  document.getElementById("adminPinInput").focus();
+  logAudit("SCREEN_LOCKED", "एडमिन स्क्रीन लॉक की गई");
+}
+
+function resetIdleTimer() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (sessionStorage.getItem("agrihaziri_unlocked") === "1") {
+      lockPortalNow();
+    }
+  }, IDLE_LOCK_MS);
+}
+
+async function handleChangeAdminPin(e) {
+  e.preventDefault();
+  const oldPin = document.getElementById("oldPinInput").value.trim();
+  const newPin = document.getElementById("newPinInput").value.trim();
+
+  if (newPin.length < 4) return alert("नया PIN कम से कम 4 अंकों का होना चाहिए!");
+  const oldHash = await sha256(oldPin);
+  if (oldHash !== getStoredPinHash()) return alert("❌ वर्तमान PIN गलत है!");
+
+  const newHash = await sha256(newPin);
+  localStorage.setItem("agrihaziri_admin_pin_hash", newHash);
+  e.target.reset();
+  logAudit("PIN_CHANGED", "एडमिन सुरक्षा PIN सफलतापूर्वक बदला गया");
+  alert("✅ नया सुरक्षा PIN सेव हो गया है!");
+}
+
+// ==================== 2. INITIALIZATION & NAVIGATION ====================
 document.addEventListener("DOMContentLoaded", () => {
   const now = new Date();
   const yyyyMm = now.toISOString().slice(0, 7);
   document.getElementById("reportMonthInput").value = yyyyMm;
+  renderAuditLogs();
 
-  loadDashboard(false);
-  startLiveAutoSync();
+  ["click", "mousemove", "keydown", "touchstart"].forEach(evt =>
+    document.addEventListener(evt, resetIdleTimer, { passive: true })
+  );
+
+  if (sessionStorage.getItem("agrihaziri_unlocked") === "1") {
+    document.getElementById("securityLockOverlay").classList.add("hidden");
+    resetIdleTimer();
+    loadDashboard(false);
+    startLiveAutoSync();
+  }
 });
 
 function startLiveAutoSync() {
   if (autoSyncTimer) clearInterval(autoSyncTimer);
   autoSyncTimer = setInterval(() => {
+    const isUnlocked = sessionStorage.getItem("agrihaziri_unlocked") === "1";
     const loader = document.getElementById("globalLoader");
     const isBusy = loader && !loader.classList.contains("hidden");
-    if (!document.hidden && !isBusy) {
+    if (isUnlocked && !document.hidden && !isBusy) {
       loadDashboard(true);
     }
   }, LIVE_SYNC_INTERVAL_MS);
@@ -31,8 +170,9 @@ function switchTab(tabId) {
   document.querySelectorAll(".tab-section").forEach(el => el.classList.add("hidden"));
   document.getElementById(tabId).classList.remove("hidden");
 
-  document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("bg-emerald-700", "text-white"));
-  document.querySelector(`[data-tab="${tabId}"]`).classList.add("bg-emerald-700", "text-white");
+  document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("bg-emerald-700", "text-white", "font-semibold"));
+  const activeBtn = document.querySelector(`[data-tab="${tabId}"]`);
+  if (activeBtn) activeBtn.classList.add("bg-emerald-700", "text-white", "font-semibold");
 }
 
 function setLoading(isLoading) {
@@ -56,17 +196,37 @@ async function loadDashboard(isSilent = false) {
   document.getElementById("headerDate").innerHTML =
     `दिनांक: <b>${res.todayDate}</b> &nbsp;|&nbsp; <span class="text-emerald-700 font-semibold">🟢 Live Sync: ${syncTime}</span>`;
 
-  renderTodayAttendance(res.todayLogs, res.employees);
-  renderLocationsTable(res.locations);
-  renderRequestsTable(res.requests);
-  renderEmployeesTable(res.employees);
+  populateLocationDropdown(res.locations || []);
+  renderTodayAttendance(res.todayLogs || [], res.employees || []);
+  renderLocationsTable(res.locations || []);
+  renderRequestsTable(res.requests || []);
+  renderEmployeesTable(res.employees || []);
+
+  // If 360 modal is currently open, refresh its data live
+  if (activeProfileEmpId && !document.getElementById("empProfileModal").classList.contains("hidden")) {
+    refreshEmployeeProfileData();
+  }
 }
 
+function populateLocationDropdown(locations) {
+  const sel = document.getElementById("liveLocationFilter");
+  if (!sel) return;
+  const currentVal = sel.value;
+  sel.innerHTML = `<option value="ALL">सभी ऑफिस / नर्सरी</option>` +
+    locations.map(l => `<option value="${l.LocationName}">${l.LocationName} (${l.LocID})</option>`).join("");
+  if ([...sel.options].some(o => o.value === currentVal)) sel.value = currentVal;
+}
+
+function applyLiveFilters() {
+  renderTodayAttendance(globalData.todayLogs || [], globalData.employees || []);
+}
+
+// ==================== 3. TODAY'S ATTENDANCE & ANALYTICS ====================
 function filterTodayView(filterType) {
   currentTodayFilter = filterType;
-  document.querySelectorAll(".stat-card").forEach(c => c.classList.remove("ring-2", "ring-slate-500"));
+  document.querySelectorAll(".stat-card").forEach(c => c.classList.remove("ring-2", "ring-slate-400"));
   const activeCard = document.getElementById("cardFilter" + filterType);
-  if (activeCard) activeCard.classList.add("ring-2", "ring-slate-500");
+  if (activeCard) activeCard.classList.add("ring-2", "ring-slate-400");
 
   renderTodayAttendance(globalData.todayLogs || [], globalData.employees || []);
 }
@@ -84,13 +244,31 @@ function renderTodayAttendance(logs, employees) {
   document.getElementById("statLate").innerText = lateLogs.length;
   document.getElementById("statAbsent").innerText = absentEmps.length;
 
+  // Update Visual Ratio Progress Bar
+  const safeTotal = total || 1;
+  const pPct = Math.round((presentLogs.length / safeTotal) * 100);
+  const lPct = Math.round((lateLogs.length / safeTotal) * 100);
+  const aPct = Math.max(0, 100 - pPct - lPct);
+  const attendedPct = Math.round(((presentLogs.length + lateLogs.length) / safeTotal) * 100);
+
+  document.getElementById("barPresent").style.width = pPct + "%";
+  document.getElementById("barLate").style.width = lPct + "%";
+  document.getElementById("barAbsent").style.width = aPct + "%";
+  document.getElementById("attendancePercentBadge").innerText = `${attendedPct}% उपस्थिति (${presentLogs.length + lateLogs.length}/${total})`;
+
+  const searchQ = (document.getElementById("liveSearchInput")?.value || "").toLowerCase().trim();
+  const locQ = document.getElementById("liveLocationFilter")?.value || "ALL";
+
   const liveBox = document.getElementById("liveLogsBox");
   const absentBox = document.getElementById("absentListBox");
 
   if (currentTodayFilter === "ABSENT") {
     liveBox.classList.add("hidden");
     absentBox.classList.remove("hidden");
-    renderAbsentTable(absentEmps);
+    const filteredAbsent = absentEmps.filter(e =>
+      (!searchQ || String(e.Name).toLowerCase().includes(searchQ) || String(e.EmpID).toLowerCase().includes(searchQ))
+    );
+    renderAbsentTable(filteredAbsent);
     return;
   }
 
@@ -106,43 +284,53 @@ function renderTodayAttendance(logs, employees) {
     filteredLogs = lateLogs;
     heading = "विलंब (Late) व अर्ध-दिवस (Half-Day) कर्मचारी (" + lateLogs.length + ")";
   }
+
+  filteredLogs = filteredLogs.filter(l => {
+    const matchSearch = !searchQ || String(l.Name).toLowerCase().includes(searchQ) || String(l.EmpID).toLowerCase().includes(searchQ);
+    const matchLoc = locQ === "ALL" || String(l.LocationName) === locQ;
+    return matchSearch && matchLoc;
+  });
+
   document.getElementById("todayTableHeading").innerText = heading;
 
   const tbody = document.getElementById("todayLogsBody");
   if (filteredLogs.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-gray-500">इस श्रेणी में कोई रिकॉर्ड नहीं है।</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="p-5 text-center text-gray-500">इस फ़िल्टर में कोई रिकॉर्ड नहीं है।</td></tr>`;
     return;
   }
 
   tbody.innerHTML = filteredLogs.map(l => {
     const mapBtns = buildMapButtons(l.Remarks, l.Name, l.LocationName);
     return `
-    <tr class="border-b hover:bg-gray-50">
+    <tr class="border-b hover:bg-emerald-50/30 transition">
       <td class="p-3 font-mono text-xs">${l.EmpID}</td>
-      <td class="p-3 font-semibold">${l.Name}</td>
+      <td class="p-3">
+        <button onclick="openEmployeeProfile('${l.EmpID}')" class="emp-link text-left" title="मासिक टूर और छुट्टी विवरण देखें">
+          ${l.Name}
+        </button>
+      </td>
       <td class="p-3 text-xs text-gray-700">
-        <div class="font-medium">${l.LocationName}</div>
+        <div class="font-semibold">${l.LocationName}</div>
         <div class="mt-1 space-x-1">${mapBtns}</div>
       </td>
-      <td class="p-3 text-sm font-medium text-emerald-700">${l.InTime || '-'}</td>
-      <td class="p-3 text-sm font-medium text-blue-700">${l.OutTime || 'Pending'}</td>
+      <td class="p-3 text-sm font-semibold text-emerald-700">${l.InTime || '-'}</td>
+      <td class="p-3 text-sm font-semibold text-blue-700">${l.OutTime || 'Pending'}</td>
       <td class="p-3 text-sm font-bold">${l.TotalHours || '0.00'} hrs</td>
       <td class="p-3 text-xs space-x-2">
-        ${l.InSelfie && l.InSelfie.startsWith('http') ? `<a href="${l.InSelfie}" target="_blank" class="text-blue-600 underline">In-Photo</a>` : ''}
-        ${l.OutSelfie && l.OutSelfie.startsWith('http') ? `<a href="${l.OutSelfie}" target="_blank" class="text-purple-600 underline">Out-Photo</a>` : ''}
+        ${l.InSelfie && l.InSelfie.startsWith('http') ? `<a href="${l.InSelfie}" target="_blank" class="text-blue-600 underline font-semibold">In-Photo</a>` : ''}
+        ${l.OutSelfie && l.OutSelfie.startsWith('http') ? `<a href="${l.OutSelfie}" target="_blank" class="text-purple-600 underline font-semibold">Out-Photo</a>` : ''}
       </td>
       <td class="p-3">
-        <span class="px-2 py-1 rounded text-xs font-bold ${getStatusBadge(l.Status)}">${l.Status}</span>
+        <span class="px-2.5 py-1 rounded-full text-xs font-bold ${getStatusBadge(l.Status)}">${l.Status}</span>
       </td>
     </tr>
-  `;
-  }).join("");
+  `}).join("");
 }
 
 function renderAbsentTable(absentEmps) {
   const tbody = document.getElementById("absentLogsBody");
   if (absentEmps.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-emerald-700 font-bold">🎉 आज सभी सक्रिय कर्मचारी उपस्थित हैं!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="p-5 text-center text-emerald-700 font-bold">🎉 आज सभी सक्रिय कर्मचारी उपस्थित हैं!</td></tr>`;
     return;
   }
 
@@ -159,20 +347,22 @@ function renderAbsentTable(absentEmps) {
     );
 
     const statusHtml = approvedLeave
-      ? `<span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold">✅ स्वीकृत अवकाश (${approvedLeave.Type})</span>`
-      : `<span class="bg-red-100 text-red-800 px-2 py-1 rounded text-xs font-bold">❌ बिना सूचना अनुपस्थित</span>`;
+      ? `<span class="bg-blue-100 text-blue-800 px-2.5 py-1 rounded-full text-xs font-bold">✅ स्वीकृत (${approvedLeave.Type})</span>`
+      : `<span class="bg-red-100 text-red-800 px-2.5 py-1 rounded-full text-xs font-bold">❌ बिना सूचना अनुपस्थित</span>`;
 
     const cleanPhone = String(emp.Mobile || "").replace(/\D/g, "");
     const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
     const waMsg = encodeURIComponent(`कार्यालय सहायक कृषि अभियंता, दंतेवाड़ा: आज दिनांक ${todayStr} को आपकी उपस्थिति दर्ज नहीं हुई है। कृपया तत्काल सूचित करें।`);
     const waBtn = waPhone
-      ? `<a href="https://wa.me/${waPhone}?text=${waMsg}" target="_blank" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded text-xs font-semibold">WhatsApp अलर्ट</a>`
+      ? `<a href="https://wa.me/${waPhone}?text=${waMsg}" target="_blank" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold">WhatsApp अलर्ट</a>`
       : `<span class="text-xs text-gray-400">No Mobile</span>`;
 
     return `
       <tr class="border-b hover:bg-red-50/40">
         <td class="p-3 font-mono text-xs">${emp.EmpID}</td>
-        <td class="p-3 font-semibold">${emp.Name}</td>
+        <td class="p-3">
+          <button onclick="openEmployeeProfile('${emp.EmpID}')" class="emp-link text-left">${emp.Name}</button>
+        </td>
         <td class="p-3 text-xs">${emp.Designation}</td>
         <td class="p-3 text-xs font-mono text-blue-700">${emp.AssignedLocations || 'ALL'}</td>
         <td class="p-3">${statusHtml}</td>
@@ -212,29 +402,186 @@ function closeSatMap() {
 }
 
 function getStatusBadge(status) {
-  if (status === "Present" || status === "PRESENT") return "bg-green-100 text-green-800";
-  if (status === "Late" || status === "LATE") return "bg-amber-100 text-amber-800";
-  if (status === "Tour" || status === "TOUR") return "bg-indigo-100 text-indigo-800";
-  if (status === "CL" || status === "EL" || status === "OL") return "bg-blue-100 text-blue-800";
+  if (status === "Present") return "bg-green-100 text-green-800";
+  if (status === "Late") return "bg-amber-100 text-amber-800";
+  if (status === "Tour") return "bg-indigo-100 text-indigo-800";
   return "bg-red-100 text-red-800";
 }
 
+// ==================== 4. EMPLOYEE 360° MONTHLY TOUR & LEAVE PROFILE ====================
+function openEmployeeProfile(empId) {
+  activeProfileEmpId = String(empId).trim();
+  activeProfileSubTab = "ALL";
+
+  const reportMonth = document.getElementById("reportMonthInput")?.value || new Date().toISOString().slice(0, 7);
+  document.getElementById("modalMonthPicker").value = reportMonth;
+
+  setProfileTab("ALL");
+  document.getElementById("empProfileModal").classList.remove("hidden");
+  refreshEmployeeProfileData();
+}
+
+function closeEmployeeProfile() {
+  activeProfileEmpId = null;
+  document.getElementById("empProfileModal").classList.add("hidden");
+}
+
+function showAllMonthsInProfile() {
+  document.getElementById("modalMonthPicker").value = "";
+  refreshEmployeeProfileData();
+}
+
+function setProfileTab(tab) {
+  activeProfileSubTab = tab;
+  document.querySelectorAll(".prof-tab-btn").forEach(btn => {
+    btn.classList.remove("bg-emerald-700", "text-white");
+    btn.classList.add("bg-slate-100", "text-slate-700");
+  });
+  const activeBtn = document.getElementById("pTab" + tab);
+  if (activeBtn) {
+    activeBtn.classList.remove("bg-slate-100", "text-slate-700");
+    activeBtn.classList.add("bg-emerald-700", "text-white");
+  }
+  refreshEmployeeProfileData();
+}
+
+function refreshEmployeeProfileData() {
+  if (!activeProfileEmpId) return;
+
+  const emps = globalData.employees || [];
+  const reqs = globalData.requests || [];
+  const emp = emps.find(e => String(e.EmpID).trim() === activeProfileEmpId) || {
+    EmpID: activeProfileEmpId,
+    Name: activeProfileEmpId,
+    Designation: "-",
+    Mobile: "",
+    AssignedLocations: "ALL",
+    CL_Balance: "-",
+    EL_Balance: "-",
+    OL_Balance: "-"
+  };
+
+  const selectedMonth = document.getElementById("modalMonthPicker").value; // e.g., "2026-12" or ""
+
+  document.getElementById("modalEmpName").innerText = `${emp.Name} (${emp.EmpID})`;
+  document.getElementById("modalEmpMeta").innerText =
+    `पद: ${emp.Designation} | मोबाइल: ${emp.Mobile || '-'} | ऑफिस: ${emp.AssignedLocations || 'ALL'} | डिवाइस: ${emp.DeviceID ? 'Locked' : 'Open'}`;
+
+  // Filter all requests belonging to this employee
+  let empReqs = reqs.filter(r => String(r.EmpID).trim() === activeProfileEmpId);
+
+  // Filter by selected month if picked (checks if FromDate or ToDate falls in YYYY-MM)
+  if (selectedMonth) {
+    empReqs = empReqs.filter(r => {
+      const fromM = String(r.FromDate || "").slice(0, 7);
+      const toM = String(r.ToDate || "").slice(0, 7);
+      return fromM === selectedMonth || toM === selectedMonth;
+    });
+  }
+
+  // Calculate monthly Tour & Leave summary
+  let tourDays = 0;
+  let leaveDays = 0;
+  empReqs.forEach(r => {
+    const d = Number(r.Days) || 0;
+    const typeUpper = String(r.Type || "").toUpperCase();
+    if (r.AdminStatus !== "Rejected") {
+      if (typeUpper === "TOUR") tourDays += d;
+      else leaveDays += d;
+    }
+  });
+
+  document.getElementById("profTourDays").innerText = tourDays;
+  document.getElementById("profLeaveDays").innerText = leaveDays;
+  document.getElementById("profClBal").innerText = emp.CL_Balance ?? "-";
+  document.getElementById("profElBal").innerText = emp.EL_Balance ?? "-";
+  document.getElementById("profOlBal").innerText = emp.OL_Balance ?? "-";
+  document.getElementById("profTotalReqs").innerText = empReqs.length;
+
+  // Apply sub-tab filter (ALL / TOUR / LEAVE)
+  let displayReqs = empReqs;
+  if (activeProfileSubTab === "TOUR") {
+    displayReqs = empReqs.filter(r => String(r.Type || "").toUpperCase() === "TOUR");
+  } else if (activeProfileSubTab === "LEAVE") {
+    displayReqs = empReqs.filter(r => String(r.Type || "").toUpperCase() !== "TOUR");
+  }
+
+  // WhatsApp Summary Link
+  const cleanPhone = String(emp.Mobile || "").replace(/\D/g, "");
+  const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
+  const periodLabel = selectedMonth || "समस्त रिकॉर्ड";
+  const summaryMsg = encodeURIComponent(
+    `*AgriHaziri विवरण (${periodLabel})*\nनाम: ${emp.Name} (${emp.EmpID})\nकुल Tour दिन: ${tourDays}\nकुल अवकाश दिन: ${leaveDays}\nशेष बैलेंस -> CL: ${emp.CL_Balance}, EL: ${emp.EL_Balance}, OL: ${emp.OL_Balance}`
+  );
+  const waBtn = document.getElementById("modalWhatsAppBtn");
+  waBtn.href = waPhone ? `https://wa.me/${waPhone}?text=${summaryMsg}` : `https://wa.me/?text=${summaryMsg}`;
+
+  const tbody = document.getElementById("modalRequestsBody");
+  if (displayReqs.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-500">चयनित माह (${periodLabel}) में कोई टूर या छुट्टी आवेदन दर्ज नहीं है।</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = [...displayReqs].reverse().map(r => {
+    const isTour = String(r.Type || "").toUpperCase() === "TOUR";
+    const typeBadge = isTour
+      ? `<span class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold">🚙 Tour</span>`
+      : `<span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full font-bold">📝 ${r.Type}</span>`;
+
+    const statusBadge = r.AdminStatus === "Approved"
+      ? `<span class="bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-bold">Approved</span>`
+      : r.AdminStatus === "Rejected"
+        ? `<span class="bg-red-100 text-red-800 px-2 py-0.5 rounded-full font-bold">Rejected</span>`
+        : `<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">Pending</span>`;
+
+    return `
+      <tr class="border-b hover:bg-slate-50">
+        <td class="p-3 font-mono">${r.ReqID}</td>
+        <td class="p-3">${typeBadge}</td>
+        <td class="p-3 font-semibold">${String(r.FromDate).slice(0, 10)} से ${String(r.ToDate).slice(0, 10)}</td>
+        <td class="p-3 text-center font-extrabold">${r.Days}</td>
+        <td class="p-3 text-slate-700">${r.Reason_Place || '-'}</td>
+        <td class="p-3">${statusBadge}</td>
+        <td class="p-3 no-print space-x-1">
+          ${r.AdminStatus === "Pending" ? `
+            <button onclick="decideRequest('${r.ReqID}', 'Approved')" class="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded font-bold">Approve</button>
+            <button onclick="decideRequest('${r.ReqID}', 'Rejected')" class="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded font-bold">Reject</button>
+          ` : '-'}
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+// ==================== 5. LEAVE & TOUR REQUESTS ====================
 function renderRequestsTable(reqs) {
   const pendingCount = reqs.filter(r => r.AdminStatus === "Pending").length;
   document.getElementById("pendingBadge").innerText = pendingCount;
 
+  const statusF = document.getElementById("reqStatusFilter")?.value || "ALL";
+  const typeF = document.getElementById("reqTypeFilter")?.value || "ALL";
+
+  const filtered = reqs.filter(r => {
+    const matchStatus = statusF === "ALL" || r.AdminStatus === statusF;
+    const matchType = typeF === "ALL" || String(r.Type || "").toUpperCase() === typeF.toUpperCase();
+    return matchStatus && matchType;
+  });
+
   const tbody = document.getElementById("requestsTableBody");
-  if (reqs.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-gray-500">कोई आवेदन नहीं है।</td></tr>`;
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="p-5 text-center text-gray-500">इस फ़िल्टर में कोई आवेदन नहीं है।</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = [...reqs].reverse().map(r => `
+  tbody.innerHTML = [...filtered].reverse().map(r => `
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs">${r.ReqID}</td>
-      <td class="p-3 font-semibold">${r.Name} <span class="text-xs text-gray-500">(${r.EmpID})</span></td>
-      <td class="p-3"><span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded text-xs font-bold">${r.Type}</span></td>
-      <td class="p-3 text-xs">${String(r.FromDate).slice(0,10)} से ${String(r.ToDate).slice(0,10)}</td>
+      <td class="p-3">
+        <button onclick="openEmployeeProfile('${r.EmpID}')" class="emp-link text-left">${r.Name}</button>
+        <span class="text-xs text-gray-500">(${r.EmpID})</span>
+      </td>
+      <td class="p-3"><span class="bg-purple-100 text-purple-800 px-2.5 py-0.5 rounded-full text-xs font-bold">${r.Type}</span></td>
+      <td class="p-3 text-xs font-medium">${String(r.FromDate).slice(0,10)} से ${String(r.ToDate).slice(0,10)}</td>
       <td class="p-3 font-bold text-sm">${r.Days}</td>
       <td class="p-3 text-xs text-gray-700">${r.Reason_Place}</td>
       <td class="p-3 text-xs font-bold ${r.AdminStatus === 'Approved' ? 'text-green-600' : r.AdminStatus === 'Rejected' ? 'text-red-600' : 'text-amber-600'}">
@@ -242,8 +589,8 @@ function renderRequestsTable(reqs) {
       </td>
       <td class="p-3 space-x-1">
         ${r.AdminStatus === "Pending" ? `
-          <button onclick="decideRequest('${r.ReqID}', 'Approved')" class="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-xs">Approve</button>
-          <button onclick="decideRequest('${r.ReqID}', 'Rejected')" class="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded text-xs">Reject</button>
+          <button onclick="decideRequest('${r.ReqID}', 'Approved')" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold">Approve</button>
+          <button onclick="decideRequest('${r.ReqID}', 'Rejected')" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold">Reject</button>
         ` : '-'}
       </td>
     </tr>
@@ -254,23 +601,50 @@ async function decideRequest(reqId, decision) {
   setLoading(true);
   const res = await callApi({ action: "action_request", reqId, decision });
   setLoading(false);
+  logAudit("REQUEST_" + decision.toUpperCase(), `आवेदन ${reqId} को ${decision} किया गया`);
   alert(res.message);
   if (res.status === "success") loadDashboard(false);
 }
 
+async function approveAllPending() {
+  const pendingReqs = (globalData.requests || []).filter(r => r.AdminStatus === "Pending");
+  if (pendingReqs.length === 0) return alert("कोई भी Pending आवेदन शेष नहीं है।");
+  if (!confirm(`क्या आप सभी ${pendingReqs.length} Pending आवेदनों को एक साथ Approve करना चाहते हैं?`)) return;
+
+  setLoading(true);
+  for (const req of pendingReqs) {
+    await callApi({ action: "action_request", reqId: req.ReqID, decision: "Approved" });
+  }
+  setLoading(false);
+  logAudit("BULK_APPROVE", `${pendingReqs.length} आवेदनों को एक साथ स्वीकृत किया गया`);
+  alert(`✅ सभी ${pendingReqs.length} आवेदन स्वीकृत कर दिए गए हैं!`);
+  loadDashboard(false);
+}
+
+// ==================== 6. EMPLOYEES MASTER & DEVICE RESET ====================
 function renderEmployeesTable(emps) {
+  const searchQ = (document.getElementById("empSearchInput")?.value || "").toLowerCase().trim();
+  const filtered = emps.filter(e =>
+    !searchQ ||
+    String(e.Name).toLowerCase().includes(searchQ) ||
+    String(e.EmpID).toLowerCase().includes(searchQ) ||
+    String(e.Designation).toLowerCase().includes(searchQ)
+  );
+
   const tbody = document.getElementById("employeesTableBody");
-  tbody.innerHTML = emps.map(e => `
+  tbody.innerHTML = filtered.map(e => `
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs">${e.EmpID}</td>
-      <td class="p-3 font-semibold">${e.Name}</td>
+      <td class="p-3">
+        <button onclick="openEmployeeProfile('${e.EmpID}')" class="emp-link text-left">${e.Name}</button>
+      </td>
       <td class="p-3 text-xs">${e.Designation}</td>
       <td class="p-3 text-xs">${e.Mobile || '-'}</td>
       <td class="p-3 text-xs font-mono text-blue-700 font-bold">${e.AssignedLocations || 'ALL'}</td>
       <td class="p-3 text-xs font-mono">${e.DeviceID ? '🔒 Locked' : '🔓 Open'}</td>
       <td class="p-3 text-xs font-bold">CL: ${e.CL_Balance} | EL: ${e.EL_Balance} | OL: ${e.OL_Balance}</td>
       <td class="p-3 space-x-1">
-        <button onclick="openEmployeeDetail('${e.EmpID}')" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded text-xs font-bold">Detail</button>
+        <button onclick="openEmployeeProfile('${e.EmpID}')" class="bg-emerald-700 hover:bg-emerald-800 text-white px-2 py-1 rounded text-xs font-semibold">360° प्रोफाइल</button>
         <button onclick="fillEmployeeForm('${e.EmpID}')" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs">Edit</button>
         <button onclick="resetDevice('${e.EmpID}')" class="bg-gray-700 hover:bg-gray-800 text-white px-2 py-1 rounded text-xs">Reset Phone</button>
       </td>
@@ -307,6 +681,7 @@ async function handleSaveEmployee(e) {
   setLoading(true);
   const res = await callApi(payload);
   setLoading(false);
+  logAudit("SAVE_EMPLOYEE", `कर्मचारी ${payload.name} (${payload.empId}) का रिकॉर्ड अपडेट किया गया`);
   alert(res.message);
   if (res.status === "success") {
     e.target.reset();
@@ -320,10 +695,12 @@ async function resetDevice(empId) {
   setLoading(true);
   const res = await callApi({ action: "reset_device", empId });
   setLoading(false);
+  logAudit("DEVICE_RESET", `कर्मचारी ${empId} का मोबाइल Device Lock रीसेट किया गया`);
   alert(res.message);
   if (res.status === "success") loadDashboard(false);
 }
 
+// ==================== 7. MONTHLY SALARY REPORT ====================
 async function generateSalaryReport() {
   const monthYear = document.getElementById("reportMonthInput").value;
   if (!monthYear) return alert("कृपया महीना चुनें!");
@@ -341,7 +718,9 @@ async function generateSalaryReport() {
     return `
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs">${r.EmpID}</td>
-      <td class="p-3 font-semibold">${r.Name}</td>
+      <td class="p-3">
+        <button onclick="openEmployeeProfile('${r.EmpID}')" class="emp-link text-left">${r.Name}</button>
+      </td>
       <td class="p-3 text-xs">${r.Designation}</td>
       <td class="p-3 text-center text-green-700 font-bold">${r.Present}</td>
       <td class="p-3 text-center text-amber-600 font-bold">${r.Late}${lateWarn}</td>
@@ -353,8 +732,7 @@ async function generateSalaryReport() {
       <td class="p-3 text-center text-xs">${r.TotalHours}</td>
       <td class="p-3 text-center bg-emerald-50 font-extrabold text-emerald-800">${r.PayableDays}</td>
     </tr>
-  `;
-  }).join("");
+  `}).join("");
 }
 
 function downloadSalaryCSV() {
@@ -365,189 +743,10 @@ function downloadSalaryCSV() {
     csv += `${r.EmpID},"${r.Name}","${r.Designation}",${r.Present},${r.Late},${r.HalfDay},${r.Tour},${r.CL},${r.EL},${r.OL},${r.TotalHours},${r.PayableDays}\n`;
   });
 
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
   link.download = `Accounts_Salary_Attendance_${month}.csv`;
   link.click();
-}
-
-// ===== Employee Detail Modal (Monthly Summary) =====
-let currentDetailEmployeeId = null;
-let currentDetailEmployee = null;
-let currentDetailRecords = [];
-let currentDetailMonth = "";
-let currentDetailSummary = { present: 0, cl: 0, tour: 0, absent: 0, half: 0 };
-
-function openEmployeeDetail(employeeId) {
-  currentDetailEmployeeId = employeeId;
-  const monthInput = document.getElementById("empDetailMonth");
-  const currentMonth = new Date().toISOString().slice(0, 7);
-  if (monthInput) monthInput.value = currentMonth;
-  document.getElementById("employeeDetailModal").classList.remove("hidden");
-  document.body.style.overflow = "hidden";
-  loadEmployeeMonthlyDetail(employeeId, currentMonth);
-}
-
-function closeEmployeeDetail() {
-  document.getElementById("employeeDetailModal").classList.add("hidden");
-  document.body.style.overflow = "";
-}
-
-function onEmployeeMonthChange() {
-  const month = document.getElementById("empDetailMonth").value;
-  if (!month || !currentDetailEmployeeId) return;
-  loadEmployeeMonthlyDetail(currentDetailEmployeeId, month);
-}
-
-function normalizeStatus(status) {
-  return String(status || "").trim().toUpperCase();
-}
-
-function getAllRecordsFromCache() {
-  if (typeof globalData === "undefined") return [];
-  return globalData.attendance || globalData.records || globalData.haziri || [];
-}
-
-function findEmployeeById(employeeId) {
-  if (typeof globalData === "undefined") return null;
-  const employees = globalData.employees || globalData.staff || [];
-  return employees.find(emp => String(emp.EmpID || emp.id || emp.employeeId || emp.name) === String(employeeId)) || null;
-}
-
-async function loadEmployeeMonthlyDetail(employeeId, month) {
-  currentDetailMonth = month;
-  const tbody = document.getElementById("empDetailTableBody");
-  if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-gray-500">डाटा लोड हो रहा है...</td></tr>';
-
-  // API Call to get specific employee details for that month
-  setLoading(true);
-  try {
-    const res = await callApi({ action: "get_employee_monthly_detail", empId: employeeId, monthYear: month });
-    setLoading(false);
-    if (res && res.status === "success") {
-      currentDetailRecords = res.records || [];
-      currentDetailEmployee = res.employee || findEmployeeById(employeeId);
-    } else {
-      currentDetailRecords = [];
-      currentDetailEmployee = findEmployeeById(employeeId);
-    }
-  } catch (err) {
-    console.error("Error fetching detail:", err);
-    setLoading(false);
-    currentDetailRecords = [];
-    currentDetailEmployee = findEmployeeById(employeeId);
-  }
-
-  renderEmployeeDetail();
-}
-
-function renderEmployeeDetail() {
-  const header = document.getElementById("empDetailHeader");
-  const emp = currentDetailEmployee || {};
-  const empName = emp.Name || emp.name || currentDetailEmployeeId || "-";
-  const empDesignation = emp.Designation || emp.designation || "-";
-  const empMobile = emp.Mobile || emp.mobile || "-";
-  const empLocation = emp.AssignedLocations || emp.assignedLocations || "-";
-
-  if (header) {
-    header.innerHTML = `
-      <div class="flex items-center gap-3">
-        <div class="w-12 h-12 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-lg">${String(empName).charAt(0).toUpperCase()}</div>
-        <div>
-          <p class="font-bold text-gray-800 text-base">${empName} (ID: ${currentDetailEmployeeId})</p>
-          <p class="text-xs text-gray-500">${empDesignation} | मोबाइल: ${empMobile}</p>
-          <p class="text-xs text-gray-500">लोकेशन: ${empLocation}</p>
-        </div>
-      </div>`;
-  }
-  renderSummaryCards(currentDetailRecords);
-  renderDetailTable(currentDetailRecords);
-}
-
-function renderSummaryCards(records) {
-  const summary = { present: 0, cl: 0, tour: 0, absent: 0, half: 0 };
-  records.forEach(record => {
-    const status = normalizeStatus(record.Status || record.status);
-    if (status === "PRESENT" || status === "P") summary.present++;
-    else if (status === "CL") summary.cl++;
-    else if (status === "TOUR") summary.tour++;
-    else if (status === "ABSENT" || status === "A") summary.absent++;
-    else if (status === "HALF" || status === "HALF DAY" || status === "HALF-DAY") summary.half++;
-  });
-  currentDetailSummary = summary;
-
-  const cards = [
-    { label: "उपस्थित (Present)", value: summary.present, color: "bg-green-100 text-green-700" },
-    { label: "आकस्मिक अवकाश (CL)", value: summary.cl, color: "bg-orange-100 text-orange-700" },
-    { label: "फील्ड टूर (Tour)", value: summary.tour, color: "bg-blue-100 text-blue-700" },
-    { label: "अनुपस्थित (Absent)", value: summary.absent, color: "bg-red-100 text-red-700" },
-    { label: "अर्ध-दिवस (Half Day)", value: summary.half, color: "bg-yellow-100 text-yellow-700" },
-    { label: "कुल रिकॉर्ड", value: records.length, color: "bg-gray-100 text-gray-700" }
-  ];
-
-  const container = document.getElementById("empSummaryCards");
-  if (container) {
-    container.innerHTML = cards.map(card => `
-      <div class="${card.color} rounded-xl p-2.5 text-center shadow-sm border border-gray-200/50">
-        <p class="text-lg font-extrabold">${card.value}</p>
-        <p class="text-[10px] font-semibold">${card.label}</p>
-      </div>`).join("");
-  }
-}
-
-function renderDetailTable(records) {
-  const tbody = document.getElementById("empDetailTableBody");
-  const emptyBox = document.getElementById("empDetailEmpty");
-  if (!tbody) return;
-  
-  if (!records || records.length === 0) {
-    tbody.innerHTML = "";
-    if (emptyBox) emptyBox.classList.remove("hidden");
-    return;
-  }
-  
-  if (emptyBox) emptyBox.classList.add("hidden");
-  
-  const sortedRecords = [...records].sort((a, b) => String(a.Date || a.date || "").localeCompare(String(b.Date || b.date || "")));
-  
-  tbody.innerHTML = sortedRecords.map(record => {
-    const dateValue = record.Date || record.date || "-";
-    const status = record.Status || record.status || "-";
-    const inTime = record.InTime || record.inTime || "-";
-    const outTime = record.OutTime || record.outTime || "-";
-    const remark = record.Remarks || record.remarks || record.LocationName || "-";
-    
-    return `<tr class="border-b text-xs hover:bg-gray-50/80">
-      <td class="px-3 py-2.5 font-mono">${dateValue}</td>
-      <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${getStatusBadge(status)}">${status}</span></td>
-      <td class="px-3 py-2.5 font-semibold text-emerald-700">${inTime}</td>
-      <td class="px-3 py-2.5 font-semibold text-blue-700">${outTime}</td>
-      <td class="px-3 py-2.5 max-w-[150px] truncate text-gray-600" title="${remark}">${remark}</td>
-    </tr>`;
-  }).join("");
-}
-
-function applyDetailFilter(filterType, buttonElement) {
-  document.querySelectorAll(".detail-filter-btn").forEach(btn => btn.classList.remove("ring-2", "ring-emerald-600"));
-  if (buttonElement) buttonElement.classList.add("ring-2", "ring-emerald-600");
-  
-  if (filterType === "ALL") { 
-    renderDetailTable(currentDetailRecords); 
-    return; 
-  }
-  
-  const filtered = currentDetailRecords.filter(record => normalizeStatus(record.Status || record.status) === filterType);
-  renderDetailTable(filtered);
-}
-
-function shareEmployeeSummaryOnWhatsApp() {
-  const emp = currentDetailEmployee || {};
-  const empName = emp.Name || emp.name || currentDetailEmployeeId || "Employee";
-  const mobile = String(emp.Mobile || emp.mobile || "").replace(/\D/g, "");
-  const message = `कार्यालय सहायक कृषि अभियंता, दंतेवाड़ा\n\nनमस्कार ${empName},\nआपके माह (${currentDetailMonth}) का उपस्थिति विवरण निम्नलिखित है:\n\n✔️ उपस्थित: ${currentDetailSummary.present} दिन\n📍 टूर: ${currentDetailSummary.tour} दिन\n🍁 आकस्मिक अवकाश (CL): ${currentDetailSummary.cl} दिन\n⚠️ अर्ध-दिवस: ${currentDetailSummary.half} दिन\n❌ अनुपस्थित: ${currentDetailSummary.absent} दिन`;
-  
-  const whatsappNumber = mobile.length === 10 ? `91${mobile}` : mobile;
-  const url = whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
-  window.open(url, "_blank");
+  logAudit("EXPORT_SALARY_CSV", `माह ${month} की वेतन रिपोर्ट डाउनलोड की गई`);
 }
