@@ -10,7 +10,7 @@ const ASSETS = [
   "./api.js",
   "./location.js",
   "./manifest.json",
-  "./ofline.html"
+  "./icon.png"
 ];
 
 self.addEventListener("install", (event) => {
