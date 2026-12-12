@@ -272,6 +272,7 @@ function renderEmployeesTable(emps) {
       <td class="p-3 text-xs font-mono">${e.DeviceID ? '🔒 Locked' : '🔓 Open'}</td>
       <td class="p-3 text-xs font-bold">CL: ${e.CL_Balance} | EL: ${e.EL_Balance} | OL: ${e.OL_Balance}</td>
       <td class="p-3 space-x-1">
+        <button onclick="openEmployeeDetail('${e.EmpID}')" class="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-xs font-bold">Detail</button>
         <button onclick="fillEmployeeForm('${e.EmpID}')" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs">Edit</button>
         <button onclick="resetDevice('${e.EmpID}')" class="bg-gray-700 hover:bg-gray-800 text-white px-2 py-1 rounded text-xs">Reset Phone</button>
       </td>
@@ -372,6 +373,7 @@ function downloadSalaryCSV() {
   link.download = `Accounts_Salary_Attendance_${month}.csv`;
   link.click();
 }
+
 let currentDetailEmployeeId = null;
 let currentDetailEmployee = null;
 let currentDetailRecords = [];
@@ -411,7 +413,7 @@ function getAllRecordsFromCache() {
 function findEmployeeById(employeeId) {
   if (typeof globalData === "undefined") return null;
   const employees = globalData.employees || globalData.staff || [];
-  return employees.find(emp => String(emp.id || emp.employeeId || emp.name) === String(employeeId)) || null;
+  return employees.find(emp => String(emp.EmpID || emp.id || emp.employeeId || emp.name) === String(employeeId)) || null;
 }
 
 async function loadEmployeeMonthlyDetail(employeeId, month) {
