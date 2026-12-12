@@ -1,9 +1,9 @@
 // ==========================================
-// AGRIHASARI ADMIN PORTAL - SERVICE WORKER
-// VERSION: v2.0 (Secure & Advanced)
+// AGRIHAZIRI ADMIN PORTAL - SERVICE WORKER
+// VERSION: v3.0 (Fixed Fetch & Offline Bug)
 // ==========================================
 
-const CACHE_NAME = "agrihaziri-admin-v2";
+const CACHE_NAME = "agrihaziri-admin-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -18,7 +18,9 @@ const ASSETS = [
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS))
+      .catch((err) => console.log("Cache registration bypassed/failed during install:", err))
   );
 });
 
@@ -26,7 +28,9 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
@@ -34,37 +38,36 @@ self.addEventListener("activate", (event) => {
 
 /* ---------- FETCH ---------- */
 self.addEventListener("fetch", (event) => {
-  // 1️⃣ Google Apps Script URLs को बायपास (security)
-  if (event.request.url.includes("script.google.com")) {
+  // Google App Scripts (API) और POST रिक्वेस्ट को सर्विस वर्कर से बाहर रखें
+  if (event.request.method !== "GET" || event.request.url.includes("script.google.com")) {
     return;
   }
 
-  // 2️⃣ केवल GET अनुरोधों को कैश/रीवैलिडेशन दें, अन्य सीधे नेटवर्क पर भेजें
-  if (event.request.method !== "GET") {
-    event.respondWith(fetch(event.request));
-    return;
-  }
-
-  const origin = self.location.origin;
-  const isSameOrigin = event.request.url.startsWith(origin);
-
-  // 3️⃣ कैश से डेटा दिखाएं (immediate), फिर पीछे‑पीछे नेटवर्क अपडेट करें
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      if (isSameOrigin && cachedResponse) {
-        const fetchPromise = fetch(event.request)
+      if (cachedResponse) {
+        // बैकग्राउंड में रीवैलिडेट करें (Network-First approach for cached resources)
+        fetch(event.request.clone())
           .then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(event.request, networkResponse);
+              });
             }
-            return networkResponse;
           })
-          .catch(() => {});
-        return cachedResponse.fetchPromise;
+          .catch(() => { /* Background sync fail silent */ });
+        
+        return cachedResponse; // तुरंत कैश किया हुआ रिस्पांस लौटाएं
       }
-      else {
-        return fetch(event.request).catch(() => caches.match(event.request));
-      }
+
+      // अगर कैश में नहीं है, तो नेटवर्क से लाएं
+      return fetch(event.request).catch((error) => {
+        // अगर ऑफलाइन हैं या नेटवर्क एरर है, तो इंडेक्स पेज दिखाएं (ERR_FAILED से बचाव)
+        if (event.request.mode === "navigate") {
+          return caches.match("./index.html") || caches.match("./");
+        }
+        throw error;
+      });
     })
   );
 });
