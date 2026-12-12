@@ -2,17 +2,43 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Offline - AgriHaziri</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offline - AgriHaziri Admin Portal</title>
   <style>
-    body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; background: #f0f0f0; }
-    .msg { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); text-align: center; max-width: 300px; }
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background: #f0fdf4;
+      margin: 0;
+    }
+    .offline-card {
+      background: white;
+      padding: 40px;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+    .offline-card h1 { color: #15803d; }
+    .offline-card p { color: #666; }
+    .offline-card button {
+      margin-top: 20px;
+      padding: 10px 24px;
+      background: #15803d;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
-  <div class="msg">
-    <h3>📡 आप ऑफलाइन हैं</h3>
-    <p>कृपया इंटरनेट कनेक्शन चेक करें और कुछ देर बाद फिर कोशिश करें।</p>
-    <p>हाज़िरी एंट्रीज स्वतः sync हो जाएंगी।</p>
+  <div class="offline-card">
+    <h1>📴 Offline Mode</h1>
+    <p>आपका डेटा offline है। कृपया नेटवर्क जुड़ें।</p>
+    <button onclick="window.location.reload()">Reload</button>
   </div>
 </body>
 </html>
