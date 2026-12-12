@@ -372,3 +372,183 @@ function downloadSalaryCSV() {
   link.download = `Accounts_Salary_Attendance_${month}.csv`;
   link.click();
 }
+let currentDetailEmployeeId = null;
+let currentDetailEmployee = null;
+let currentDetailRecords = [];
+let currentDetailMonth = "";
+let currentDetailSummary = { present: 0, cl: 0, tour: 0, absent: 0, half: 0 };
+
+function openEmployeeDetail(employeeId) {
+  currentDetailEmployeeId = employeeId;
+  const monthInput = document.getElementById("empDetailMonth");
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  if (monthInput) monthInput.value = currentMonth;
+  document.getElementById("employeeDetailModal").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  loadEmployeeMonthlyDetail(employeeId, currentMonth);
+}
+
+function closeEmployeeDetail() {
+  document.getElementById("employeeDetailModal").classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+function onEmployeeMonthChange() {
+  const month = document.getElementById("empDetailMonth").value;
+  if (!month || !currentDetailEmployeeId) return;
+  loadEmployeeMonthlyDetail(currentDetailEmployeeId, month);
+}
+
+function normalizeStatus(status) {
+  return String(status || "").trim().toUpperCase();
+}
+
+function getAllRecordsFromCache() {
+  if (typeof globalData === "undefined") return [];
+  return globalData.attendance || globalData.records || globalData.haziri || [];
+}
+
+function findEmployeeById(employeeId) {
+  if (typeof globalData === "undefined") return null;
+  const employees = globalData.employees || globalData.staff || [];
+  return employees.find(emp => String(emp.id || emp.employeeId || emp.name) === String(employeeId)) || null;
+}
+
+async function loadEmployeeMonthlyDetail(employeeId, month) {
+  currentDetailMonth = month;
+  const tbody = document.getElementById("empDetailTableBody");
+  if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center">Loading...</td></tr>';
+
+  const allRecords = getAllRecordsFromCache();
+  let records = allRecords.filter(record => {
+    const recordEmployeeId = record.employeeId || record.empId || record.id || record.name || record.employeeName;
+    const recordDate = record.date || record.attendanceDate || "";
+    return String(recordEmployeeId) === String(employeeId) && String(recordDate).startsWith(month);
+  });
+
+  if (records.length === 0 && typeof getEmployeeMonthlyDetailFromAPI === "function") {
+    try {
+      const response = await getEmployeeMonthlyDetailFromAPI(employeeId, month);
+      if (response && response.success && Array.isArray(response.records)) {
+        records = response.records;
+        if (response.employee) currentDetailEmployee = response.employee;
+      }
+    } catch (error) {
+      console.error("Employee detail API error:", error);
+    }
+  }
+
+  currentDetailRecords = records;
+  if (!currentDetailEmployee) currentDetailEmployee = findEmployeeById(employeeId);
+  renderEmployeeDetail();
+}
+
+function renderEmployeeDetail() {
+  const header = document.getElementById("empDetailHeader");
+  const emp = currentDetailEmployee || {};
+  const empName = emp.name || emp.employeeName || currentDetailEmployeeId || "-";
+  const empDesignation = emp.designation || emp.post || "-";
+  const empMobile = emp.mobile || emp.mobileNumber || "-";
+  const empLocation = emp.location || emp.postingLocation || "-";
+
+  if (header) {
+    header.innerHTML = `
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full bg-green-600 text-white flex items-center justify-center font-bold text-lg">${String(empName).charAt(0).toUpperCase()}</div>
+        <div>
+          <p class="font-bold text-gray-800">${empName}</p>
+          <p class="text-sm text-gray-500">${empDesignation}</p>
+          <p class="text-sm text-gray-500">Mobile: ${empMobile} | ${empLocation}</p>
+        </div>
+      </div>`;
+  }
+  renderSummaryCards(currentDetailRecords);
+  renderDetailTable(currentDetailRecords);
+}
+
+function renderSummaryCards(records) {
+  const summary = { present: 0, cl: 0, tour: 0, absent: 0, half: 0 };
+  records.forEach(record => {
+    const status = normalizeStatus(record.status || record.type);
+    if (status === "PRESENT" || status === "P") summary.present++;
+    else if (status === "CL") summary.cl++;
+    else if (status === "TOUR") summary.tour++;
+    else if (status === "ABSENT" || status === "A") summary.absent++;
+    else if (status === "HALF" || status === "HALF DAY") summary.half++;
+  });
+  currentDetailSummary = summary;
+
+  const cards = [
+    { label: "Present", value: summary.present, color: "bg-green-100 text-green-700" },
+    { label: "CL", value: summary.cl, color: "bg-orange-100 text-orange-700" },
+    { label: "Tour", value: summary.tour, color: "bg-blue-100 text-blue-700" },
+    { label: "Absent", value: summary.absent, color: "bg-red-100 text-red-700" },
+    { label: "Half Day", value: summary.half, color: "bg-yellow-100 text-yellow-700" },
+    { label: "Total Record", value: records.length, color: "bg-gray-100 text-gray-700" }
+  ];
+
+  const container = document.getElementById("empSummaryCards");
+  if (container) {
+    container.innerHTML = cards.map(card => `
+      <div class="${card.color} rounded-xl p-3 text-center">
+        <p class="text-xl font-bold">${card.value}</p>
+        <p class="text-xs font-semibold">${card.label}</p>
+      </div>`).join("");
+  }
+}
+
+function getStatusBadge(status) {
+  const normalized = normalizeStatus(status);
+  let badgeClass = "bg-gray-100 text-gray-700";
+  if (normalized === "PRESENT" || normalized === "P") badgeClass = "bg-green-100 text-green-700";
+  else if (normalized === "CL") badgeClass = "bg-orange-100 text-orange-700";
+  else if (normalized === "TOUR") badgeClass = "bg-blue-100 text-blue-700";
+  else if (normalized === "ABSENT" || normalized === "A") badgeClass = "bg-red-100 text-red-700";
+  else if (normalized === "HALF" || normalized === "HALF DAY") badgeClass = "bg-yellow-100 text-yellow-700";
+  return `<span class="px-2 py-1 rounded-full text-xs font-bold ${badgeClass}">${normalized || "-"}</span>`;
+}
+
+function renderDetailTable(records) {
+  const tbody = document.getElementById("empDetailTableBody");
+  const emptyBox = document.getElementById("empDetailEmpty");
+  if (!tbody) return;
+  if (!records.length) {
+    tbody.innerHTML = "";
+    if (emptyBox) emptyBox.classList.remove("hidden");
+    return;
+  }
+  if (emptyBox) emptyBox.classList.add("hidden");
+  const sortedRecords = [...records].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+  tbody.innerHTML = sortedRecords.map(record => {
+    const dateValue = record.date || record.attendanceDate || "-";
+    const status = record.status || record.type || "-";
+    const inTime = record.inTime || record.punchIn || "-";
+    const outTime = record.outTime || record.punchOut || "-";
+    const remark = record.remark || record.tourPlace || record.location || record.place || "-";
+    return `<tr class="border-t">
+      <td class="px-3 py-2 whitespace-nowrap">${dateValue}</td>
+      <td class="px-3 py-2">${getStatusBadge(status)}</td>
+      <td class="px-3 py-2">${inTime}</td>
+      <td class="px-3 py-2">${outTime}</td>
+      <td class="px-3 py-2">${remark}</td>
+    </tr>`;
+  }).join("");
+}
+
+function applyDetailFilter(filterType, buttonElement) {
+  document.querySelectorAll(".detail-filter-btn").forEach(btn => btn.classList.remove("ring-2", "ring-green-600"));
+  if (buttonElement) buttonElement.classList.add("ring-2", "ring-green-600");
+  if (filterType === "ALL") { renderDetailTable(currentDetailRecords); return; }
+  const filtered = currentDetailRecords.filter(record => normalizeStatus(record.status || record.type) === filterType);
+  renderDetailTable(filtered);
+}
+
+function shareEmployeeSummaryOnWhatsApp() {
+  const emp = currentDetailEmployee || {};
+  const empName = emp.name || emp.employeeName || currentDetailEmployeeId || "Employee";
+  const mobile = String(emp.mobile || emp.mobileNumber || "").replace(/\D/g, "");
+  const message = `Namaskar ${empName}, aapka ${currentDetailMonth} month ka summary:\nPresent: ${currentDetailSummary.present}\nCL: ${currentDetailSummary.cl}\nTour: ${currentDetailSummary.tour}\nAbsent: ${currentDetailSummary.absent}\nHalf Day: ${currentDetailSummary.half}`;
+  const whatsappNumber = mobile.length === 10 ? `91${mobile}` : mobile;
+  const url = whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
+  window.open(url, "_blank");
+}
