@@ -1,5 +1,5 @@
 // =========================================================================
-// locations.js - Multi-Location Lat-Long & Radius Manager
+// location.js - Multi-Location Lat-Long & Radius Manager (v3.0)
 // =========================================================================
 let cachedLocations = [];
 
@@ -17,17 +17,17 @@ function renderLocationsTable(locations) {
     <tr class="border-b hover:bg-gray-50">
       <td class="p-3 font-mono text-xs text-gray-600">${loc.LocID}</td>
       <td class="p-3 font-semibold text-gray-800">${loc.LocationName}</td>
-      <td class="p-3 text-sm">${loc.Latitude}, ${loc.Longitude}</td>
-      <td class="p-3 text-sm"><span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold">${loc.RadiusMeters}m</span></td>
+      <td class="p-3 text-sm font-mono">${loc.Latitude}, ${loc.Longitude}</td>
+      <td class="p-3 text-sm"><span class="bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full text-xs font-bold">${loc.RadiusMeters}m</span></td>
       <td class="p-3 text-sm">
-        <span class="px-2 py-1 rounded text-xs font-semibold ${loc.Status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${loc.Status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
           ${loc.Status}
         </span>
       </td>
       <td class="p-3 text-sm space-x-2">
-        <button onclick="editLocation('${loc.LocID}')" class="bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded text-xs">Edit</button>
-        <button onclick="removeLocation('${loc.LocID}')" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded text-xs">Delete</button>
-        <a href="https://maps.google.com/?q=${loc.Latitude},${loc.Longitude}" target="_blank" class="text-blue-600 underline text-xs ml-1">Map</a>
+        <button onclick="editLocation('${loc.LocID}')" class="bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-lg text-xs font-semibold">Edit</button>
+        <button onclick="removeLocation('${loc.LocID}')" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded-lg text-xs font-semibold">Delete</button>
+        <a href="https://maps.google.com/?q=${loc.Latitude},${loc.Longitude}" target="_blank" class="text-blue-600 underline text-xs ml-1 font-semibold">Map</a>
       </td>
     </tr>
   `).join("");
@@ -73,10 +73,13 @@ async function handleSaveLocation(e) {
   setLoading(true);
   const res = await callApi(payload);
   setLoading(false);
+  if (typeof logAudit === "function") {
+    logAudit("SAVE_LOCATION", `लोकेशन '${payload.name}' (${payload.radius}m) सेव की गई`);
+  }
   alert(res.message);
   if (res.status === "success") {
     resetLocationForm();
-    loadDashboard();
+    loadDashboard(false);
   }
 }
 
@@ -85,6 +88,9 @@ async function removeLocation(locId) {
   setLoading(true);
   const res = await callApi({ action: "delete_location", locId });
   setLoading(false);
+  if (typeof logAudit === "function") {
+    logAudit("DELETE_LOCATION", `लोकेशन ${locId} डिलीट की गई`);
+  }
   alert(res.message);
-  if (res.status === "success") loadDashboard();
+  if (res.status === "success") loadDashboard(false);
 }
