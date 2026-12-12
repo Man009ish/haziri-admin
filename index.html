@@ -315,5 +315,56 @@
   <script src="api.js"></script>
   <script src="locations.js"></script>
   <script src="dashboard.js"></script>
+  <!-- Employee Detail Drawer -->
+<div id="employeeDetailModal" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-black/60" onclick="closeEmployeeDetail()"></div>
+  <div class="relative ml-auto h-full w-full sm:w-[540px] bg-gray-50 shadow-2xl overflow-y-auto">
+    <div class="sticky top-0 bg-white border-b px-4 py-3 flex items-center justify-between z-10">
+      <h3 class="font-bold text-gray-800">Employee Monthly Detail</h3>
+      <button onclick="closeEmployeeDetail()" class="w-9 h-9 rounded-full bg-gray-100 font-bold">✕</button>
+    </div>
+
+    <div class="p-4 space-y-4">
+      <div id="empDetailHeader" class="bg-white rounded-xl p-4 shadow-sm"></div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm flex items-center justify-between gap-3">
+        <label class="font-semibold text-sm">Month Select Karo</label>
+        <input type="month" id="empDetailMonth" onchange="onEmployeeMonthChange()" class="border rounded-lg px-3 py-2">
+      </div>
+
+      <div id="empSummaryCards" class="grid grid-cols-3 gap-2"></div>
+
+      <div class="flex gap-2 flex-wrap">
+        <button onclick="applyDetailFilter('ALL', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">All</button>
+        <button onclick="applyDetailFilter('CL', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">CL Only</button>
+        <button onclick="applyDetailFilter('TOUR', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">Tour Only</button>
+        <button onclick="applyDetailFilter('ABSENT', this)" class="detail-filter-btn bg-white border px-3 py-2 rounded-lg text-sm font-semibold">Absent Only</button>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="min-w-[520px] w-full text-sm">
+            <thead class="bg-gray-100">
+              <tr>
+                <th class="px-3 py-2 text-left">Date</th>
+                <th class="px-3 py-2 text-left">Status</th>
+                <th class="px-3 py-2 text-left">In Time</th>
+                <th class="px-3 py-2 text-left">Out Time</th>
+                <th class="px-3 py-2 text-left">Place / Remark</th>
+              </tr>
+            </thead>
+            <tbody id="empDetailTableBody"></tbody>
+          </table>
+        </div>
+        <div id="empDetailEmpty" class="hidden p-6 text-center text-gray-500">Is month me koi record nahi mila</div>
+      </div>
+
+      <div class="flex gap-2 pb-6">
+        <button onclick="shareEmployeeSummaryOnWhatsApp()" class="flex-1 bg-green-600 text-white py-3 rounded-xl font-semibold">WhatsApp Par Summary Bhejo</button>
+        <button onclick="window.print()" class="flex-1 bg-gray-800 text-white py-3 rounded-xl font-semibold">Print</button>
+      </div>
+    </div>
+  </div>
+</div>
 </body>
 </html>
